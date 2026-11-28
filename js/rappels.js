@@ -139,7 +139,7 @@ function menuAgenda(m,petit){
 document.addEventListener("click",e=>{ if(!e.target.closest(".menu-agenda")) document.querySelectorAll(".menu-agenda[open]").forEach(x=>x.open=false); });
 function icsTousMesMarches(){
   const ms=Object.values(statuts).filter(s=>STATUTS_RAPPEL.includes(s.statut)&&s.m&&s.m.limite&&joursRestants(s.m.limite)>=0).map(s=>manuels[s.m.idweb]||s.m);
-  if(!ms.length){ toast("Aucun marché « En réflexion » ou « J'y réponds » avec une date limite à venir"); return; }
+  if(!ms.length){ toast("Aucun marché « À suivre » ou « J'y réponds » avec une date limite à venir"); return; }
   fichierIcs(ms,"vigie-mes-marches-"+dateIso(new Date())+".ics");
   toast(ms.length+" marché"+(ms.length>1?"s":"")+" : ouvrez le fichier .ics pour les ajouter à l'agenda");
 }

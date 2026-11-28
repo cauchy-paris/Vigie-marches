@@ -76,7 +76,7 @@ async function deposerDce(token, driveId, dossierId, nomArchive, buf) {
     }
     return true;
   };
-  if (!parcourir(buf, "DCE/", 0)) fichiers.push({ nom: "DCE/" + nomArchive, lire: () => buf });
+  if (!parcourir(buf, DOSSIER_DCE + "/", 0)) fichiers.push({ nom: DOSSIER_DCE + "/" + nomArchive, lire: () => buf });
   const erreurs = [];
   let n = 0, i = 0;
   const travailleur = async () => {
@@ -91,7 +91,8 @@ async function deposerDce(token, driveId, dossierId, nomArchive, buf) {
 }
 
 // Sous-dossiers de travail créés avec chaque dossier de réponse
-const SOUS_DOSSIERS = ["01_Analyse", "02_Candidature", "03_Offre", "04_Contrôle"];
+const DOSSIER_DCE = "00_DCE";
+const SOUS_DOSSIERS = [DOSSIER_DCE, "01_Etudes", "02_Candidature", "03_Offre", "04_Contrôle", "05_Depot"];
 async function creerSousDossiers(token, driveId, dossierId) {
   const base = "/drives/" + encodeURIComponent(driveId) + "/items/" + encodeURIComponent(dossierId) + "/children";
   for (const nom of SOUS_DOSSIERS) {
@@ -100,4 +101,4 @@ async function creerSousDossiers(token, driveId, dossierId) {
   }
 }
 
-module.exports = { creerDossier, creerSousDossiers, SOUS_DOSSIERS, deposerDce, envoyer, propre };
+module.exports = { creerDossier, creerSousDossiers, SOUS_DOSSIERS, DOSSIER_DCE, deposerDce, envoyer, propre };

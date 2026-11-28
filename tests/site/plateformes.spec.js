@@ -57,7 +57,7 @@ test("consultations des plateformes ajoutées sous le BOAMP, sans doublon, avec 
   await expect(bloc.locator(".pf-sources")).toContainText("AWS-Achat : 1 hors BOAMP (partiel)");
   await expect(bloc.locator(".pf-etat")).toContainText("1 consultation déjà publiée au BOAMP");
   // un statut se pose comme sur un marché BOAMP
-  await place.getByRole("button", { name: "En réflexion" }).click();
+  await place.getByRole("button", { name: "⭐ À suivre" }).click();
   const st = await page.evaluate(() => statuts["PLACE-3200001"]);
   expect(st.statut).toBe("reflexion");
   expect(st.m.source).toBe("PLACE");

@@ -4,24 +4,71 @@
 function snapshot(m){ const {source,nbLots,horsBoamp,idweb,objet,acheteur,parution,limite,types,deps,descripteurs,procedure,famille,nature,urlAvis,description,lieu,duree,montant,lots,cpv,urlDocs,urlDepot,urlProfil,urls,refAcheteur,refDocs,villeAcheteur,accordCadre,manuel,lienSaisi,siretAcheteur}=m; return {...(source?{source,nbLots,horsBoamp}:{}),siretAcheteur,manuel,lienSaisi,villeAcheteur,accordCadre,idweb,objet,acheteur,parution,limite,types,deps,descripteurs,procedure,famille,nature,urlAvis,description:(description||"").slice(0,1500),lieu,duree,montant,lots,cpv,urlDocs,urlDepot,urlProfil,urls,refAcheteur,refDocs}; }
 function changerStatut(m,k){
   const actuel=statuts[m.idweb]&&statuts[m.idweb].statut;
-  // accès démo : 3 dossiers « J'y réponds » au plus
-  if(k==="reponse"&&actuel!=="reponse"&&window.Comptes&&Comptes.demoDossier&&!Comptes.demoDossier(m)) return;
-  // travail d'équipe : un marché « J'y réponds » n'est pris que par un collaborateur de la société
-  if(k==="reponse"&&actuel!=="reponse"&&equipeVisible()){
-    if(!equipePeutPrendre(m)) return;
-    equipePrendre(m).then(ok=>{ if(ok) appliquerStatut(m,k,actuel); });
+  if(k==="reponse"&&actuel!=="reponse"){
+    // travail d'équipe : un marché « J'y réponds » n'est pris que par un collaborateur de la société
+    if(equipeVisible()&&!equipePeutPrendre(m)) return;
+    // « Qui répond ? » : la personne qui répond est identifiée sur l'encart et dans le tableau Excel
+    demanderQuiRepond(m).then(qui=>{
+      if(!qui) return;
+      // accès démo : 3 dossiers « J'y réponds » au plus
+      if(window.Comptes&&Comptes.demoDossier&&!Comptes.demoDossier(m)) return;
+      if(equipeVisible()) equipePrendre(m,qui.email&&qui.email!==Equipe.moi?qui.email:undefined).then(ok=>{ if(ok) appliquerStatut(m,k,actuel,qui.nom); });
+      else appliquerStatut(m,k,actuel,qui.nom);
+    });
     return;
   }
   if(actuel==="reponse"&&equipeVisible()) equipeLiberer(m.idweb);
   appliquerStatut(m,k,actuel);
 }
-function appliquerStatut(m,k,actuel){
+function appliquerStatut(m,k,actuel,qui){
   if(actuel===k){ delete statuts[m.idweb]; toast("Statut retiré"); }
-  else{ statuts[m.idweb]={statut:k,date:new Date().toISOString(),m:snapshot(m),...(statuts[m.idweb]&&statuts[m.idweb].dce?{dce:statuts[m.idweb].dce}:{})}; toast("« "+LIB_STATUT[k]+" » enregistré"); if(k==="reponse") preparerDossier(m).finally(()=>synchroTableau(false)); }
+  else{ statuts[m.idweb]={statut:k,date:new Date().toISOString(),m:snapshot(m),...(statuts[m.idweb]&&statuts[m.idweb].dce?{dce:statuts[m.idweb].dce}:{}),...(k==="reponse"&&qui?{qui}:{})}; toast("« "+LIB_STATUT[k]+" » enregistré"); if(k==="reponse") preparerDossier(m).finally(()=>synchroTableau(false)); }
   if(!ecrire(CLE_STATUTS,statuts)) toast("Attention : ce navigateur bloque l'enregistrement local");
   document.querySelectorAll('.carte[data-id="'+CSS.escape(m.idweb)+'"]').forEach(c=>c.replaceWith(carte(m)));
   majCompteSuivis(); afficherRappels();
   if(!$("#vue-suivi").hidden) afficherSuivi();
+}
+/* ---------- « Qui répond ? » (au clic sur « J'y réponds ») ---------- */
+const CLE_QUI="vigie.qui.v1";
+function nomDuCompte(){ const s=window.Comptes&&Comptes.session&&Comptes.session(); return s&&s.compte?(s.compte.nom||s.compte.email||""):""; }
+// Renvoie {nom, email?} ou null si annulé.
+// Équipe : l'administrateur choisit un collaborateur, un collaborateur répond lui-même (pas de question).
+// Compte seul : nom proposé = celui du compte, modifiable (plusieurs personnes peuvent partager un compte).
+function demanderQuiRepond(m){
+  if(equipeVisible()&&!Equipe.chef) return Promise.resolve({nom:nomMembre(Equipe.moi),email:Equipe.moi});
+  return new Promise(fini=>{
+    let champ;
+    if(equipeVisible()){
+      champ=el("select",{"aria-label":"Personne qui répond"},Equipe.membres.map(x=>el("option",{value:x.email,text:x.nom+(x.email===Equipe.moi?" (vous)":""),selected:x.email===Equipe.moi})));
+    }else{
+      const anciens=lire(CLE_QUI,[]).filter(Boolean);
+      champ=el("input",{type:"text",list:"quiListe",value:anciens[0]||nomDuCompte(),placeholder:"Prénom Nom","aria-label":"Personne qui répond",autocomplete:"off"});
+      champ.style.cssText="font:15px var(--f-texte,inherit);letter-spacing:0";
+      champ._liste=el("datalist",{id:"quiListe"},[...new Set([nomDuCompte(),...anciens])].filter(Boolean).map(n=>el("option",{value:n})));
+    }
+    const fermer=r=>{ fond.remove(); document.removeEventListener("keydown",echap); fini(r); };
+    const echap=e=>{ if(e.key==="Escape") fermer(null); };
+    const form=el("form",{class:"captcha qui-repond",role:"dialog","aria-modal":"true","aria-label":"Qui répond ?"},
+      el("h3",{text:"Qui répond à ce marché ?"}),
+      el("p",{class:"note-docs",text:"« "+(m.objet||"").slice(0,120)+" »"}),
+      el("label",{class:"qui-champ"},"Personne qui répond",champ,champ._liste||null),
+      el("p",{class:"note-docs",text:"Vigie crée ensuite le dossier de la consultation, y télécharge et dézippe le DCE, et crée les sous-dossiers : "+SOUS_DOSSIERS_REPONSE.join(", ")+"."}),
+      el("div",{class:"actions"},
+        el("button",{type:"button",class:"btn",onclick:()=>fermer(null)},"Annuler"),
+        el("button",{type:"submit",class:"btn btn-rouge",style:"background:var(--rouge);color:var(--blanc)"},"J'y réponds")));
+    form.onsubmit=e=>{
+      e.preventDefault();
+      if(champ.tagName==="SELECT"){ fermer({email:champ.value,nom:nomMembre(champ.value)}); return; }
+      const nom=champ.value.trim(); if(!nom){ champ.focus(); return; }
+      ecrire(CLE_QUI,[nom,...lire(CLE_QUI,[]).filter(x=>x!==nom)].slice(0,10));
+      fermer({nom});
+    };
+    const fond=el("div",{class:"captcha-fond"},form);
+    fond.addEventListener("mousedown",e=>{ if(e.target===fond) fermer(null); });
+    document.addEventListener("keydown",echap);
+    document.body.append(fond);
+    champ.focus(); if(champ.select) champ.select();
+  });
 }
 function majSnapshots(items){ let chg=false; items.forEach(m=>{ if(statuts[m.idweb]&&!manuels[m.idweb]){ statuts[m.idweb].m=snapshot(m); chg=true; } }); if(chg) ecrire(CLE_STATUTS,statuts); }
 function majCompteSuivis(){ $("#nbSuivis").textContent=Object.keys(statuts).length; }
@@ -32,14 +79,14 @@ function afficherSuivi(){
   const tousS=Object.values(statuts);
   const comptes={"":tousS.length}; Object.keys(LIB_STATUT).forEach(k=>comptes[k]=tousS.filter(s=>s.statut===k).length);
   [["","Tous"],...Object.entries(LIB_STATUT)].forEach(([k,lib])=>{
-    const b=el("button",{type:"button",class:"statut","data-s":k||"lecture","aria-pressed":String(filtreSuivi===k),text:lib+" ("+comptes[k]+")"});
+    const b=el("button",{type:"button",class:"statut","data-s":k||"tous","aria-pressed":String(filtreSuivi===k),text:lib+" ("+comptes[k]+")"});
     b.onclick=()=>{ filtreSuivi=k; afficherSuivi(); };
     f.append(b);
   });
   const items=tousS.filter(s=>!filtreSuivi||s.statut===filtreSuivi)
     .sort((a,b)=>(a.m.limite||"9999").localeCompare(b.m.limite||"9999")).map(s=>s.m);
   const cont=$("#listeSuivi"); cont.innerHTML="";
-  if(!items.length) cont.append(el("div",{class:"etat",text:"Aucun marché suivi pour l'instant. Dans la recherche, cliquez sur « Lecture », « En réflexion » ou « J'y réponds » sur un encart pour le retrouver ici."}));
+  if(!items.length) cont.append(el("div",{class:"etat",text:"Aucun marché suivi pour l'instant. Dans la recherche, cliquez sur « ⭐ À suivre » ou « J'y réponds » sur un encart pour le retrouver ici."}));
   else{ const frag=document.createDocumentFragment(); items.forEach(m=>frag.append(ligneSuivi(m))); cont.append(frag); }
   majBarreSuivi(items.map(m=>m.idweb));
 }
@@ -122,7 +169,6 @@ let toastT; function toast(t){ const e=$("#toast"); e.textContent=t; e.hidden=fa
 
 function changerVue(v){
   document.querySelectorAll(".onglet").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.vue===v)));
-  ["recherche","suivi","attribues","bord","sources"].forEach(x=>$("#vue-"+x).hidden=(x!==v));
-  if(v==="bord") afficherBord();
-  if(v==="suivi") afficherSuivi();
+  ["recherche","suivi","reglages","attribues"].forEach(x=>$("#vue-"+x).hidden=(x!==v));
+  if(v==="suivi"){ afficherSuivi(); afficherBord(); }
 }

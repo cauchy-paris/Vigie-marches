@@ -137,7 +137,7 @@ async function supprimerMarches(ids,dossiers,acces){
       ecrire(CLE_STATUTS,statuts);
       majCompteSuivis(); afficherSuivi(); afficherRappels(); afficherManuels(); afficherModifs();
       retires.forEach(id=>document.querySelectorAll('#liste .carte[data-id="'+CSS.escape(id)+'"]').forEach(c=>{ if(c._m) c.replaceWith(carte(c._m)); }));
-      if(!$("#vue-bord").hidden) afficherBord();
+      if(!$("#vue-suivi").hidden) afficherBord();
       if(acces) await retirerLignesTableau(acces,retires,J);
       toast(retires.length+" marché"+(retires.length>1?"s":"")+" supprimé"+(retires.length>1?"s":""));
     }

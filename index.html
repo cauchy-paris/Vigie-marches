@@ -6,7 +6,7 @@
 <title>Vigie Marchés</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="css/vigie.css?v=20261122i">
+<link rel="stylesheet" href="css/vigie.css?v=20261128a">
 </head>
 <body>
 <header class="bandeau">
@@ -18,16 +18,10 @@
       <div><h1>Vigie Marchés</h1><small>Veille des appels d'offres publics · données BOAMP en direct</small></div>
     </div>
     <nav class="onglets" role="tablist">
-      <button class="onglet" role="tab" aria-selected="true" data-vue="recherche">Recherche</button>
-      <button class="onglet" role="tab" aria-selected="false" data-vue="suivi">Mes marchés <span class="pastille" id="nbSuivis">0</span></button>
-      <button class="onglet" role="tab" aria-selected="false" data-vue="attribues">Marchés attribués</button>
-      <button class="onglet" role="tab" aria-selected="false" data-vue="bord">Tableau de bord</button>
-      <button class="onglet" role="tab" aria-selected="false" data-vue="sources">Sources &amp; plateformes</button>
+      <button class="onglet" role="tab" aria-selected="true" data-vue="recherche">Rechercher</button>
+      <button class="onglet" role="tab" aria-selected="false" data-vue="suivi">Mes réponses <span class="pastille" id="nbSuivis">0</span></button>
+      <button class="onglet" role="tab" aria-selected="false" data-vue="reglages">Réglages</button>
     </nav>
-    <div class="actions-bandeau">
-      <button class="btn-bandeau" id="btnOd" type="button" title="Connecter votre drive (OneDrive, Google Drive, Dropbox…) pour les dossiers de réponse"><span aria-hidden="true">☁</span> <span id="btnOdTexte">Connecter mon drive</span></button>
-      <button class="btn-bandeau rouge" id="btnMail" type="button" title="Ajouter à Vigie les marchés des mails d'alerte des plateformes"><span aria-hidden="true">✉</span> Importer les alertes mail</button>
-    </div>
   </div>
 </header>
 
@@ -122,7 +116,8 @@
     </div>
     <div class="ajout-barre">
       <button type="button" class="btn btn-plein" id="btnAjout">＋ Ajouter un marché par son lien</button>
-      <p>Un marché absent de la recherche ? Collez le lien de la consultation (BOAMP, PLACE, Maximilien, AWS-Achat, achatpublic, e-marchespublics…) : il s'affiche ici avec ses boutons RC, DCE et ses statuts.</p>
+      <button class="btn btn-rouge" id="btnMail" type="button" title="Ajouter à Vigie les marchés des mails d'alerte des plateformes"><span aria-hidden="true">✉</span> Importer les alertes mail</button>
+      <p>Un marché absent de la recherche ? Collez le lien de la consultation, ou importez les mails d'alerte des plateformes.</p>
     </div>
     <div id="listeManuels" style="display:grid;gap:14px"></div>
     <section id="blocPlateformes" class="bloc-plateformes" hidden aria-live="polite"></section>
@@ -131,27 +126,42 @@
   </section>
 </main>
 
-<!-- ============ VUE SUIVI ============ -->
+<!-- ============ VUE MES RÉPONSES (marchés suivis + tableau de bord) ============ -->
 <main class="page" id="vue-suivi" hidden style="grid-template-columns:minmax(0,1fr)">
   <section class="resultats">
-    <div class="encadre">
-      <h2>Mes marchés suivis</h2>
-      <div class="suivi-filtres" id="suiviFiltres"></div>
-      <p class="note-docs" style="margin-top:10px">Les statuts sont enregistrés dans ce navigateur, sur cet ordinateur. Pensez à faire une sauvegarde de temps en temps, ou pour les transférer sur un autre poste.</p>
-      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-        <button class="btn" id="btnExport" type="button">Sauvegarder mes statuts et marchés ajoutés (fichier)</button>
-        <label class="btn" for="fichierImport">Restaurer une sauvegarde</label>
-        <input type="file" id="fichierImport" accept=".json,application/json" hidden>
+    <div class="encadre bord-tete">
+      <div>
+        <h2>Mes réponses</h2>
+        <p class="note-docs">Les marchés auxquels vous répondez et ceux que vous suivez (⭐), triés par date limite. Indiquez l'étape de chaque offre sur l'encart.</p>
       </div>
-      <h3 class="sous-titre">Rappels et agenda</h3>
-      <p class="note-docs">Pour les marchés « En réflexion » et « J'y réponds », Vigie affiche un rappel en haut de la page à J-7 et J-2 de la remise des offres, et peut aussi vous envoyer une notification. Le bouton « 📅 Agenda » de chaque encart ajoute la date limite à Outlook ou Google Agenda ; le fichier .ics contient déjà les alertes J-7, J-2 et 2 heures avant, qui sonnent même Vigie fermé, y compris sur le téléphone.</p>
-      <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn" id="btnNotif" type="button">🔔 Activer les notifications</button><button class="btn btn-plein" id="btnIcsTous" type="button">📅 Ajouter tous mes marchés à l'agenda (.ics)</button></div>
-      <p class="note-docs" id="notifEtat" style="margin-top:4px"></p>
-      <h3 class="sous-titre">Rectificatifs et questions-réponses</h3>
-      <p class="note-docs">Chaque jour, Vigie vérifie les marchés de cette liste encore ouverts : avis rectificatifs ou d'annulation au BOAMP, date limite et taille du DCE sur la page de la consultation, et mails des plateformes (questions-réponses, report de date) lus pendant l'import des alertes. Un report de date met à jour le marché ; pensez à réajouter l'événement à l'agenda.</p>
-      <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn" id="btnModifs" type="button">Vérifier maintenant</button></div>
-      <h3 class="sous-titre">Dossiers de réponse</h3>
-      <p class="note-docs">Quand vous cliquez « J'y réponds », l'appli crée le dossier de la consultation dans OneDrive et y dépose le DCE dézippé.</p>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <label for="bPeriode" style="font-size:13px">Période</label>
+        <select id="bPeriode"><option value="365" selected>12 derniers mois</option><option value="annee">Cette année</option><option value="">Depuis le début</option></select>
+      </div>
+    </div>
+    <div id="bordResume"></div>
+    <div class="suivi-filtres" id="suiviFiltres"></div>
+    <div class="suivi-barre" id="suiviBarre" hidden>
+      <label class="suivi-tout"><input type="checkbox" id="suiviTout"> Tout sélectionner</label>
+      <span class="suivi-nb" id="suiviNb"></span>
+      <button class="btn btn-supprimer" id="btnSupprimer" type="button" disabled>🗑 Supprimer</button>
+    </div>
+    <div id="listeSuivi" style="display:grid;gap:14px"></div>
+    <details class="encadre bord-detail">
+      <summary>Statistiques détaillées : offres par mois, résultats, acheteurs</summary>
+      <div id="bordContenu" style="display:grid;gap:14px;margin-top:12px"></div>
+    </details>
+  </section>
+</main>
+
+<!-- ============ VUE RÉGLAGES (à faire une fois) ============ -->
+<main class="page" id="vue-reglages" hidden style="grid-template-columns:minmax(0,1fr)">
+  <section class="resultats">
+    <div class="encadre">
+      <h2>Dossier de réponse</h2>
+      <p class="note-docs">Quand vous cliquez « J'y réponds », Vigie demande qui répond, crée le dossier de la consultation à la racine du dossier choisi ici, y télécharge et dézippe le DCE, et crée les sous-dossiers <strong>00_DCE, 01_Etudes, 02_Candidature, 03_Offre, 04_Contrôle et 05_Depot</strong>.</p>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn btn-plein" id="btnOd" type="button" title="Connecter votre drive (OneDrive, Google Drive, Dropbox…) pour les dossiers de réponse"><span aria-hidden="true">☁</span> <span id="btnOdTexte">Connecter mon drive</span></button></div>
+      <details style="margin-top:10px"><summary class="note-docs" style="cursor:pointer">Réglage détaillé (OneDrive en ligne ou dossier du PC)</summary>
       <div id="blocMs" hidden>
         <p class="note-docs" style="margin-top:8px"><strong>OneDrive en ligne</strong> (PC, téléphone, tablette) : <span id="msEtat">non connecté</span></p>
         <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn btn-plein" id="btnMs" type="button">Se connecter à Microsoft</button></div>
@@ -161,25 +171,54 @@
       </div>
       <p class="note-docs" style="margin-top:10px"><strong>Dossier OneDrive du PC</strong> (Chrome ou Edge) : <span id="racineNom">…</span></p>
       <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn" id="btnRacine" type="button">Choisir le dossier du PC</button></div>
-      <h3 class="sous-titre">Extension Vigie (DCE avec vos comptes)</h3>
-      <p class="note-docs">Sur Chrome ou Edge, l'extension Vigie télécharge le DCE avec vos sessions déjà ouvertes sur PLACE, Maximilien, AWS-Achat, achatpublic, e-marchespublics… et garde ces sessions actives. Vos identifiants restent dans votre navigateur. État : <span class="ext-etat" id="extEtat">…</span></p>
-      <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn" id="btnExt" type="button">Télécharger l'extension (.zip)</button><a class="btn" href="extension/LISEZMOI.html" target="_blank" rel="noopener">Comment l'installer</a></div>
-      <h3 class="sous-titre">Tableau Excel de suivi</h3>
+      </details>
+    </div>
+    <div class="encadre">
+      <h2>Tableau Excel de suivi</h2>
       <p class="note-docs">Le fichier « 00_Suivi des marchés.xlsx », dans le même dossier, liste les marchés « J'y réponds » (acheteur, lot, lieu, dates, visite, pondération). Dans la colonne Décision, choisissez « Je ne réponds pas » : à la prochaine ouverture de Vigie, le dossier part dans 05_Abandonnes et le marché sort de Mes marchés. Fermez le fichier dans Excel avant la mise à jour.</p>
       <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn btn-plein" id="btnTableau" type="button">Mettre à jour le tableau Excel</button><a class="btn" id="lienTableau" target="_blank" rel="noopener" hidden>Ouvrir le tableau</a></div>
     </div>
-    <div class="suivi-barre" id="suiviBarre" hidden>
-      <label class="suivi-tout"><input type="checkbox" id="suiviTout"> Tout sélectionner</label>
-      <span class="suivi-nb" id="suiviNb"></span>
-      <button class="btn btn-supprimer" id="btnSupprimer" type="button" disabled>🗑 Supprimer</button>
+    <div class="encadre">
+      <h2>Mon profil entreprise</h2>
+      <p class="note-docs">Métiers, zone et taille de marché : sert à noter la pertinence de chaque marché dans la recherche.</p>
+      <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn" id="bProfil" type="button">🎯 Mon profil entreprise</button></div>
     </div>
-    <div id="listeSuivi" style="display:grid;gap:14px"></div>
+    <div class="encadre">
+      <h2>Rappels et agenda</h2>
+      <p class="note-docs">Pour les marchés « ⭐ À suivre » et « J'y réponds », Vigie affiche un rappel en haut de la page à J-7 et J-2 de la remise des offres, et peut aussi vous envoyer une notification. Le menu « … » de chaque encart ajoute la date limite à Outlook ou Google Agenda ; le fichier .ics contient déjà les alertes J-7, J-2 et 2 heures avant, qui sonnent même Vigie fermé, y compris sur le téléphone.</p>
+      <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn" id="btnNotif" type="button">🔔 Activer les notifications</button><button class="btn btn-plein" id="btnIcsTous" type="button">📅 Ajouter tous mes marchés à l'agenda (.ics)</button></div>
+      <p class="note-docs" id="notifEtat" style="margin-top:4px"></p>
+      <h3 class="sous-titre">Rectificatifs et questions-réponses</h3>
+      <p class="note-docs">Chaque jour, Vigie vérifie les marchés de cette liste encore ouverts : avis rectificatifs ou d'annulation au BOAMP, date limite et taille du DCE sur la page de la consultation, et mails des plateformes (questions-réponses, report de date) lus pendant l'import des alertes. Un report de date met à jour le marché ; pensez à réajouter l'événement à l'agenda.</p>
+      <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn" id="btnModifs" type="button">Vérifier maintenant</button></div>
+    </div>
+    <div class="encadre">
+      <h2>Extension Vigie (DCE avec vos comptes)</h2>
+      <p class="note-docs">Sur Chrome ou Edge, l'extension Vigie télécharge le DCE avec vos sessions déjà ouvertes sur PLACE, Maximilien, AWS-Achat, achatpublic, e-marchespublics… et garde ces sessions actives. Vos identifiants restent dans votre navigateur. État : <span class="ext-etat" id="extEtat">…</span></p>
+      <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn" id="btnExt" type="button">Télécharger l'extension (.zip)</button><a class="btn" href="extension/LISEZMOI.html" target="_blank" rel="noopener">Comment l'installer</a></div>
+    </div>
+    <div class="encadre">
+      <h2>Sauvegarde</h2>
+      <p class="note-docs" style="margin-top:10px">Les statuts sont enregistrés dans ce navigateur, sur cet ordinateur. Pensez à faire une sauvegarde de temps en temps, ou pour les transférer sur un autre poste.</p>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+        <button class="btn" id="btnExport" type="button">Sauvegarder mes statuts et marchés ajoutés (fichier)</button>
+        <label class="btn" for="fichierImport">Restaurer une sauvegarde</label>
+        <input type="file" id="fichierImport" accept=".json,application/json" hidden>
+      </div>
+    </div>
+    <div class="encadre">
+      <h2>Sources et plateformes couvertes</h2>
+      <p style="margin:0 0 6px">La recherche interroge en direct l'API open data du <strong>BOAMP</strong> (DILA). Tout marché public français dont le montant estimé atteint 90 000 € HT doit être publié au BOAMP ou dans un journal d'annonces légales, et la plupart des acheteurs passent par le BOAMP. Chaque annonce BOAMP indique la plateforme où se trouve le dossier de consultation : c'est ce lien que suivent les boutons <strong>RC</strong> et <strong>DCE</strong>, et le badge gris de chaque encart indique de quelle plateforme il s'agit (PLACE, Maximilien, AWS-Achat, achatpublic…).</p>
+      <p style="margin:0">Les petits marchés en procédure adaptée (sous 90 000 € HT) peuvent n'être publiés que sur le profil acheteur. Pour ceux-là, il faut aussi consulter les plateformes ci-dessous.</p>
+      <div class="sources" id="sources" style="margin-top:10px"></div>
+    </div>
   </section>
 </main>
 
 <!-- ============ VUE ATTRIBUÉS (DECP) ============ -->
 <main class="page" id="vue-attribues" hidden>
   <form class="filtres" id="formDecp" autocomplete="off">
+    <button type="button" class="btn" id="dRetour" style="justify-self:start">← Retour</button>
     <h2>Marchés attribués</h2>
     <p class="note-docs" style="margin:0">Qui a remporté quels marchés, à quel prix. Source : données essentielles de la commande publique (DECP), publiées par les acheteurs.</p>
     <div class="champ">
@@ -236,63 +275,33 @@
   </section>
 </main>
 
-<!-- ============ VUE TABLEAU DE BORD ============ -->
-<main class="page" id="vue-bord" hidden style="grid-template-columns:minmax(0,1fr)">
-  <section class="resultats">
-    <div class="encadre bord-tete">
-      <div>
-        <h2>Tableau de bord</h2>
-        <p class="note-docs">Vos réponses, vos résultats et les montants gagnés. Indiquez l'étape de chaque offre sur l'encart (« Suivi de l'offre ») ou dans la colonne Résultat du tableau Excel.</p>
-      </div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-        <label for="bPeriode" style="font-size:13px">Période</label>
-        <select id="bPeriode"><option value="365" selected>12 derniers mois</option><option value="annee">Cette année</option><option value="">Depuis le début</option></select>
-        <button class="btn" id="bProfil" type="button">Mon profil entreprise</button>
-      </div>
-    </div>
-    <div id="bordContenu" style="display:grid;gap:14px"></div>
-  </section>
-</main>
-
-<!-- ============ VUE SOURCES ============ -->
-<main class="page" id="vue-sources" hidden style="grid-template-columns:minmax(0,1fr)">
-  <section class="resultats">
-    <div class="encadre">
-      <h2>Ce que l'outil couvre aujourd'hui</h2>
-      <p style="margin:0 0 6px">La recherche interroge en direct l'API open data du <strong>BOAMP</strong> (DILA). Tout marché public français dont le montant estimé atteint 90 000 € HT doit être publié au BOAMP ou dans un journal d'annonces légales, et la plupart des acheteurs passent par le BOAMP. Chaque annonce BOAMP indique la plateforme où se trouve le dossier de consultation : c'est ce lien que suivent les boutons <strong>RC</strong> et <strong>DCE</strong>, et le badge gris de chaque encart indique de quelle plateforme il s'agit (PLACE, Maximilien, AWS-Achat, achatpublic…).</p>
-      <p style="margin:0">Les petits marchés en procédure adaptée (sous 90 000 € HT) peuvent n'être publiés que sur le profil acheteur. Pour ceux-là, il faut aussi consulter les plateformes ci-dessous.</p>
-    </div>
-    <div class="sources" id="sources"></div>
-  </section>
-</main>
-
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-<script src="comptes.js?v=20261127a"></script>
+<script src="comptes.js?v=20261128a"></script>
 <script src="synchro.js?v=20261122c"></script>
-<script src="js/referentiels.js?v=20261122h"></script>
+<script src="js/referentiels.js?v=20261128a"></script>
 <script src="js/avis-boamp.js?v=20261122h"></script>
 <script src="js/recherche.js?v=20261122h"></script>
-<script src="js/encarts.js?v=20261122h"></script>
+<script src="js/encarts.js?v=20261128a"></script>
 <script src="js/dossier-reponse.js?v=20261122h"></script>
 <script src="js/microsoft.js?v=20261122h"></script>
-<script src="js/dce.js?v=20261127a"></script>
+<script src="js/dce.js?v=20261128a"></script>
 <script src="js/tableau-excel.js?v=20261122i"></script>
 <script src="js/ajout-lien.js?v=20261122h"></script>
-<script src="js/interface.js?v=20261127a"></script>
+<script src="js/interface.js?v=20261128a"></script>
 <script src="js/drive.js?v=20261122h"></script>
 <script src="js/alertes-mail.js?v=20261122h"></script>
-<script src="js/rappels.js?v=20261122h"></script>
+<script src="js/rappels.js?v=20261128a"></script>
 <script src="js/import-auto.js?v=20261122h"></script>
 <script src="js/rectificatifs.js?v=20261122h"></script>
 <script src="js/pertinence.js?v=20261122h"></script>
 <script src="js/historique-acheteur.js?v=20261122h"></script>
-<script src="js/suivi-offres.js?v=20261122h"></script>
-<script src="js/decp.js?v=20261122h"></script>
-<script src="js/equipe.js?v=20261122h"></script>
+<script src="js/suivi-offres.js?v=20261128a"></script>
+<script src="js/decp.js?v=20261128a"></script>
+<script src="js/equipe.js?v=20261128a"></script>
 <script src="js/plateformes.js?v=20261122h"></script>
-<script src="js/suppression.js?v=20261122i"></script>
+<script src="js/suppression.js?v=20261128a"></script>
 <script src="js/demarrage.js?v=20261122i"></script>
 </body>
 </html>

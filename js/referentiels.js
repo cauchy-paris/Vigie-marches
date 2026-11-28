@@ -174,4 +174,9 @@ let statuts = lire(CLE_STATUTS,{});
 const visitePrecedente = lire(CLE_VISITE,null);
 ecrire(CLE_VISITE,new Date().toISOString());
 
-const LIB_STATUT = {lecture:"Lecture", reflexion:"En réflexion", reponse:"J'y réponds"};
+// dossier de réponse : sous-dossiers créés à chaque « J'y réponds » (le DCE est dézippé dans le premier)
+const DOSSIER_DCE="00_DCE";
+const SOUS_DOSSIERS_REPONSE=[DOSSIER_DCE,"01_Etudes","02_Candidature","03_Offre","04_Contrôle","05_Depot"];
+// deux statuts : « À suivre » (anciens « Lecture » et « En réflexion ») et « J'y réponds »
+const LIB_STATUT = {reflexion:"⭐ À suivre", reponse:"J'y réponds"};
+{ let chg=false; for(const s of Object.values(statuts)) if(s&&s.statut==="lecture"){ s.statut="reflexion"; chg=true; } if(chg) ecrire(CLE_STATUTS,statuts); }

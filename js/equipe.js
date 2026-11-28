@@ -20,11 +20,13 @@ function appelEquipe(chemin,corps){
 function collaborateurDe(id){
   const e=Equipe.entrees[id];
   if(e) return e.collabNom||nomMembre(e.collab);
-  const s=window.Comptes&&Comptes.session(); return statuts[id]&&statuts[id].statut==="reponse"&&s&&s.compte?s.compte.nom||s.compte.email:"";
+  if(!(statuts[id]&&statuts[id].statut==="reponse")) return "";
+  if(statuts[id].qui) return statuts[id].qui;
+  const s=window.Comptes&&Comptes.session(); return s&&s.compte?s.compte.nom||s.compte.email:"";
 }
 function redessinerCartes(id){
   document.querySelectorAll(id?'.carte[data-id="'+CSS.escape(id)+'"]':".carte[data-id]").forEach(c=>{ if(c._m) c.replaceWith(carte(c._m)); });
-  if(!$("#vue-bord").hidden) afficherBord();
+  if(!$("#vue-suivi").hidden) afficherBord();
 }
 
 let equipeEnCours=null;

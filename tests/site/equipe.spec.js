@@ -73,7 +73,7 @@ test("pas de doublon, attribution par l'administratrice, offre déposée, récap
   await expect(carte(chef).locator(".badge.equipe")).toHaveText("👤 Léa");
   await carte(chef).locator("select.attribuer").selectOption("marc@a.fr");
   await expect(carte(chef).locator(".badge.equipe")).toHaveText("👤 Marc");
-  await chef.click('.onglet[data-vue="bord"]');
+  await chef.click('.onglet[data-vue="suivi"]');
   const bloc = chef.locator(".encadre:has(h2:has-text('Équipe'))");
   await expect(bloc.locator("tr:has-text('Marc')").first()).toContainText("1");
   await expect(bloc.locator('select[aria-label="Responsable de l\'offre"]')).toHaveValue("marc@a.fr");
@@ -96,7 +96,7 @@ test("pas de doublon, attribution par l'administratrice, offre déposée, récap
   await lea.reload();
   await expect(carte(lea).locator(".badge.equipe")).toHaveText("👤 Marc · Déposée le 20/11/2026");
   await chef.reload();
-  await chef.click('.onglet[data-vue="bord"]');
+  await chef.click('.onglet[data-vue="suivi"]');
   const ligneMarc = chef.locator(".encadre:has(h2:has-text('Équipe')) tbody tr:has-text('Marc')").first();
   await expect(ligneMarc.locator("td").nth(2)).toHaveText("1");
 
