@@ -105,10 +105,10 @@ function historiqueAcheteur(m){
 }
 let dLance=false;
 function initDecp(){
+  { const r=$("#dRetour"); if(r) r.onclick=()=>changerVue("recherche"); }
   dMsMetiers=multiSelecteur($("#dMetiers"),METIERS.map(m=>[m.id,m.nom]),dEtat.metiers,"Toutes les prestations",()=>{});
   dMsRegions=multiSelecteur($("#dRegions"),REGIONS.map(r=>[r[0],r[1]]),dEtat.regions,"Toutes les régions",()=>{});
   dMsDeps=multiSelecteur($("#dDeps"),DEPS.map(([c,n])=>[c,c+" · "+n]),dEtat.deps,"Toute la France",()=>{});
   $("#formDecp").addEventListener("submit",e=>{ e.preventDefault(); rechercherDecp(0); });
   $("#dRaz").onclick=()=>{ $("#formDecp").reset(); dEtat.metiers.length=0; dEtat.deps.length=0; dEtat.regions.length=0; dMsMetiers.rafraichir(); dMsDeps.rafraichir(); dMsRegions.rafraichir(); };
-  document.querySelector('.onglet[data-vue="attribues"]').addEventListener("click",()=>{ if(!dLance){ dLance=true; rechercherDecp(0); } });
 }

@@ -216,8 +216,8 @@ async function preparerDossier(m){
     try{ racine=await dossierRacine(false); }
     catch(e){ if(e.name==="AbortError"){ J.ligne("Aucun dossier choisi : rien n'a été créé.","ko"); return; } throw e; }
     const dossier=await racine.getDirectoryHandle(nom,{create:true});
-    for(const sd of ["01_Analyse","02_Candidature","03_Offre","04_Contrôle"]){ try{ await dossier.getDirectoryHandle(sd,{create:true}); }catch(e){ await dossier.getDirectoryHandle(sd.normalize("NFD").replace(/[\u0300-\u036f]/g,""),{create:true}); } }
-    J.ligne("✓ Dossier « "+nom+" » dans « "+racine.name+" », avec Analyse, Candidature, Offre et Contrôle","ok");
+    for(const sd of SOUS_DOSSIERS_REPONSE){ try{ await dossier.getDirectoryHandle(sd,{create:true}); }catch(e){ await dossier.getDirectoryHandle(sd.normalize("NFD").replace(/[\u0300-\u036f]/g,""),{create:true}); } }
+    J.ligne("✓ Dossier « "+nom+" » dans « "+racine.name+" », avec DCE, Études, Candidature, Offre, Contrôle et Dépôt","ok");
     // le DCE
     let atx=null; for(const u of [m.urlDocs,m.urlDepot,m.urlProfil,...(m.urls||[])]){ atx=atexoLiens(u); if(atx) break; }
     if(!atx) atx=atexoParRecherche(m); else atx=avecContexte(atx,m);
@@ -283,9 +283,9 @@ async function ecrireDceLocal(dossier,nom,blob,nomFichier,type,J,dansDce){
     let f; try{ f=await d.getFileHandle(nomF,{create:true}); }catch(e){ f=await d.getFileHandle(sansAcc(nomF),{create:true}); }
     const w=await f.createWritable(); await w.write(donnees); await w.close();
   };
-  if(!/zip/i.test(type)&&!/\.zip$/i.test(nomFichier)){ await ecrireFichier(dansDce?await dossier.getDirectoryHandle("DCE",{create:true}):dossier,nomFichier,blob); J.ligne("✓ Fichier enregistré : "+(dansDce?"DCE/":"")+nomFichier,"ok"); return 1; }
+  if(!/zip/i.test(type)&&!/\.zip$/i.test(nomFichier)){ await ecrireFichier(dansDce?await dossier.getDirectoryHandle(DOSSIER_DCE,{create:true}):dossier,nomFichier,blob); J.ligne("✓ Fichier enregistré : "+(dansDce?"DCE/":"")+nomFichier,"ok"); return 1; }
   const l2=J.ligne("⏳ Décompression…");
-  const dceDir=await dossier.getDirectoryHandle("DCE",{create:true});
+  const dceDir=await dossier.getDirectoryHandle(DOSSIER_DCE,{create:true});
   let n=0;
   const deziper=async(donnees,cible,profondeur)=>{
     const zip=await JSZip.loadAsync(donnees,{decodeFileName:nomZip});
@@ -379,7 +379,7 @@ async function rangerDceFichiers(m,fichiers){
     try{ racine=await dossierRacine(false); }
     catch(e){ if(e.name==="AbortError"){ J.ligne("Aucun dossier choisi : rien n'a été rangé.","ko"); return; } throw e; }
     const dossier=await racine.getDirectoryHandle(nom,{create:true});
-    for(const sd of ["01_Analyse","02_Candidature","03_Offre","04_Contrôle"]){ try{ await dossier.getDirectoryHandle(sd,{create:true}); }catch(e){ await dossier.getDirectoryHandle(sd.normalize("NFD").replace(/[\u0300-\u036f]/g,""),{create:true}); } }
+    for(const sd of SOUS_DOSSIERS_REPONSE){ try{ await dossier.getDirectoryHandle(sd,{create:true}); }catch(e){ await dossier.getDirectoryHandle(sd.normalize("NFD").replace(/[\u0300-\u036f]/g,""),{create:true}); } }
     J.ligne("✓ Dossier « "+nom+" » dans « "+racine.name+" »","ok");
     let total=0;
     for(const f of fichiers) total+=(await ecrireDceLocal(dossier,nom,f,propre(f.name)||"DCE.zip",f.type||"",J,true))||0;
@@ -426,7 +426,7 @@ async function preparerEnLigne(m,od){
       l3.remove();
       if(rf.ok) Object.assign(r,d); else { r.dce="echec"; r.message=d.message||"erreur "+rf.status; }
     }
-    if(r.webUrl){ l.textContent="✓ Dossier « "+nom+" » créé dans « "+od.nom+" », avec Analyse, Candidature, Offre et Contrôle "; l.className="ok"; l.append(el("a",{href:r.webUrl,target:"_blank",rel:"noopener"},"Ouvrir dans OneDrive")); }
+    if(r.webUrl){ l.textContent="✓ Dossier « "+nom+" » créé dans « "+od.nom+" », avec DCE, Études, Candidature, Offre, Contrôle et Dépôt "; l.className="ok"; l.append(el("a",{href:r.webUrl,target:"_blank",rel:"noopener"},"Ouvrir dans OneDrive")); }
     if(!rep.ok){ (r.webUrl?J.ligne(""):l).textContent="✗ "+(r.message||"Erreur "+rep.status); if(!r.webUrl) l.className="ko"; return; }
     if(r.dce==="ok"&&r.fichiers) marquerDce(m,r.fichiers,"OneDrive");
     if(r.dce==="ok") J.ligne("✓ DCE dézippé : "+r.fichiers+" fichier"+(r.fichiers>1?"s":"")+" dans le sous-dossier DCE"+(r.total>r.fichiers?" ("+(r.total-r.fichiers)+" en échec)":""),r.total>r.fichiers?"ko":"ok");

@@ -14,13 +14,13 @@ test("ouverture sans erreur, avec les annonces du BOAMP", async ({ page, erreurs
 test("chaque encart a ses boutons RC, DCE et statuts", async ({ page }) => {
   await ouvrir(page);
   const carte = page.locator('#liste .carte[data-id="26-123456"]');
-  for (const texte of ["Télécharger le RC", "Télécharger le DCE", "Lecture", "En réflexion", "J'y réponds", "Montant estimé", "850"]) await expect(carte).toContainText(texte);
+  for (const texte of ["Télécharger le RC", "Télécharger le DCE", "⭐ À suivre", "J'y réponds", "Montant estimé", "850"]) await expect(carte).toContainText(texte);
 });
 
 test("un statut choisi est gardé et compté dans « Mes marchés »", async ({ page }) => {
   await ouvrir(page);
   await expect(page.locator("#nbSuivis")).toHaveText("0");
-  await page.locator('#liste .carte[data-id="26-123457"] button:has-text("En réflexion")').click();
+  await page.locator('#liste .carte[data-id="26-123457"] button:has-text("À suivre")').click();
   await expect(page.locator("#nbSuivis")).toHaveText("1");
   const statuts = await page.evaluate(() => JSON.parse(localStorage.getItem("vigie.statuts.v1")));
   expect(statuts["26-123457"].statut).toBe("reflexion");
@@ -32,11 +32,14 @@ test("un statut choisi est gardé et compté dans « Mes marchés »", async ({ 
 
 test("les onglets et les fenêtres principales s'ouvrent", async ({ page, erreurs }) => {
   await ouvrir(page);
-  for (const vue of ["suivi", "attribues", "bord", "sources", "recherche"]) {
+  await expect(page.locator(".onglet")).toHaveCount(3);
+  for (const vue of ["suivi", "reglages", "recherche"]) {
     await page.click(`.onglet[data-vue="${vue}"]`);
     await expect(page.locator(`.onglet[data-vue="${vue}"]`)).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator(`#vue-${vue}`)).toBeVisible();
   }
-  for (const bouton of ["#btnOd", "#btnMail", "#btnAjout"]) {
+  for (const bouton of ["#btnMail", "#btnAjout", "#btnOd"]) {
+    if (bouton === "#btnOd") await page.click('.onglet[data-vue="reglages"]');
     await page.click(bouton);
     await expect(page.locator(".captcha-fond")).toBeVisible();
     await page.keyboard.press("Escape");

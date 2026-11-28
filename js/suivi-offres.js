@@ -30,7 +30,7 @@ function majResultat(id,champs,sale=true){
   if(champs.etape&&champs.etape!==av.etape) resultats[id]["d_"+champs.etape]=new Date().toISOString();
   sauverResultats();
   equipeEtape(id,resultats[id]);
-  if(!$("#vue-bord").hidden) afficherBord();
+  if(!$("#vue-suivi").hidden) afficherBord();
 }
 let minuterieRes;
 function synchroBientot(){ clearTimeout(minuterieRes); minuterieRes=setTimeout(()=>synchroTableau(false),4000); }
@@ -84,14 +84,15 @@ function afficherBord(){
   const avecMt=deposes.filter(x=>x.montant), moy=avecMt.length?avecMt.reduce((a,x)=>a+x.montant,0)/avecMt.length:0;
   const autres=Object.values(statuts).filter(s=>s.statut!=="reponse").length;
   const tuile=(val,lib,sous,cl)=>el("div",{class:"encadre tuile"+(cl?" "+cl:"")},el("div",{class:"chiffre",text:val}),el("div",{class:"tuile-lib",text:lib}),sous?el("div",{class:"note-docs",text:sous}):null);
-  cont.append(el("div",{class:"tuiles"},
+  const resume=$("#bordResume")||cont; resume.innerHTML="";
+  resume.append(el("div",{class:"tuiles"},
     tuile(String(engages.length),"Réponses engagées",nb("prepa")+" en préparation"),
     tuile(String(deposes.length),"Offres déposées",nb("depose")+" en attente de résultat"),
     tuile(String(g),"Marchés gagnés",p+" perdu"+(p>1?"s":"")+(nb("sanssuite")?", "+nb("sanssuite")+" sans suite":""),"rouge"),
     tuile(taux==null?"–":taux+" %","Taux de réussite",taux==null?"dès le premier résultat connu":"gagnés sur résultats connus"),
     tuile(mGagne?euros(mGagne):"–","Montant gagné","somme des offres gagnées, HT"),
     tuile(moy?euros(moy):"–","Offre moyenne",avecMt.length?"sur "+avecMt.length+" offre"+(avecMt.length>1?"s":"")+" chiffrée"+(avecMt.length>1?"s":""):"saisissez le montant sur l'encart")));
-  { const be=blocEquipe(); if(be) cont.append(be); }
+  { const be=blocEquipe(); if(be) resume.append(be); }
   // Graphique mensuel : offres déposées par mois (gagnées en rouge)
   cont.append(graphiqueMois(deposes));
   // Prochaines remises

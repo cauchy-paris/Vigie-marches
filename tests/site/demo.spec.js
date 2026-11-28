@@ -34,6 +34,13 @@ test.beforeEach(async ({ page }) => {
 });
 
 const reponse = (page, i) => page.locator("#liste .carte").nth(i).locator("button.statut[data-s=reponse]");
+// « J'y réponds » demande qui répond : on valide le nom proposé (ou « Démo »)
+async function quiRepond(page) {
+  const champ = page.locator(".qui-repond input");
+  await expect(champ).toBeVisible();
+  if (!(await champ.inputValue())) await champ.fill("Démo");
+  await page.click(".qui-repond button[type=submit]");
+}
 
 test("démo : espace vierge, 3 dossiers au plus, tout effacé en quittant, le compte précédent retrouvé", async ({ page }) => {
   // un compte déjà utilisé sur ce navigateur
@@ -42,7 +49,7 @@ test("démo : espace vierge, 3 dossiers au plus, tout effacé en quittant, le co
   await page.fill(".cx-voile input[name=motdepasse]", "motdepasse-farid");
   await page.click(".cx-voile button[type=submit]");
   await expect(page.locator("#liste .carte").first()).toBeVisible();
-  await page.locator("#liste .carte").first().locator("button.statut[data-s=lecture]").click();
+  await page.locator("#liste .carte").first().locator("button.statut[data-s=reflexion]").click();
   await expect(page.locator("#nbSuivis")).toHaveText("1");
   await page.click("#btnCompte");
   await page.click(".cx-menu button:has-text('Se déconnecter')");
@@ -55,10 +62,11 @@ test("démo : espace vierge, 3 dossiers au plus, tout effacé en quittant, le co
   await expect(page.locator("#liste .carte").first()).toBeVisible();
   await expect(page.locator("#nbSuivis")).toHaveText("0"); // rien du compte précédent
 
-  for (let i = 0; i < 3; i++) { await reponse(page, i).click(); await expect(reponse(page, i)).toHaveAttribute("aria-pressed", "true"); }
+  for (let i = 0; i < 3; i++) { await reponse(page, i).click(); await quiRepond(page); await expect(reponse(page, i)).toHaveAttribute("aria-pressed", "true"); }
   await expect(page.locator(".cx-bandeau-demo")).toContainText("3 dossiers sur 3");
   // 4e dossier refusé (« J'y réponds » comme « 📁 Dossier de réponse »)
   await page.evaluate(() => changerStatut({ idweb: "DEMO-4", objet: "Quatrième marché" }, "reponse"));
+  await quiRepond(page);
   await expect(page.locator("dialog.cx-dlg[open]")).toContainText("3 dossiers au maximum");
   expect(await page.evaluate(() => !!statuts["DEMO-4"])).toBe(false);
   await page.click("dialog.cx-dlg[open] button:has-text('Compris')");
@@ -66,7 +74,7 @@ test("démo : espace vierge, 3 dossiers au plus, tout effacé en quittant, le co
   await expect(page.locator("dialog.cx-dlg[open]")).toContainText("3 dossiers au maximum");
   await page.click("dialog.cx-dlg[open] button:has-text('Compris')");
   // retirer puis remettre un dossier déjà compté reste possible
-  await reponse(page, 0).click(); await reponse(page, 0).click();
+  await reponse(page, 0).click(); await reponse(page, 0).click(); await quiRepond(page);
   await expect(reponse(page, 0)).toHaveAttribute("aria-pressed", "true");
   // pas de synchronisation entre appareils en démo
   expect(await page.evaluate(() => localStorage.getItem("vigie.synchro.v1"))).toBeNull();
@@ -92,7 +100,7 @@ test("démo : espace vierge, 3 dossiers au plus, tout effacé en quittant, le co
 test("lien direct #demo et démo expirée effacée", async ({ page }) => {
   await page.goto("/index.html#demo");
   await expect(page.locator(".cx-bandeau-demo")).toBeVisible();
-  await reponse(page, 0).click();
+  await reponse(page, 0).click(); await quiRepond(page);
   await expect(page.locator(".cx-bandeau-demo")).toContainText("1 dossier sur 3");
   // jeton arrivé à expiration
   await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("vigie.session.v1")); const p = btoa(JSON.stringify({ x: Date.now() - 1000 })); s.jeton = p + ".x"; localStorage.setItem("vigie.session.v1", JSON.stringify(s)); });

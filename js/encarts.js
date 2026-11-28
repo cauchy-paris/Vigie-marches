@@ -104,27 +104,32 @@ function carte(m){
   if(!atx) atx=atexoParRecherche(m); else atx=avecContexte(atx,m);
   const lienRC=atx?atx.rc:(cible||m.urlAvis), lienDCE=atx?atx.dceAuto:(cible||m.urlAvis);
   const titreRC=atx?"Téléchargement direct du règlement de consultation, sans compte":cible?(direct(cible)?"Téléchargement direct":"Ouvre la consultation sur "+(plat?plat.nom:"la plateforme")+" : le RC s'y télécharge, seul ou dans le DCE. "+(plat&&plat.compte?plat.compte+".":"")):"Pas de lien de consultation dans l'annonce : ouvre l'avis BOAMP";
+  // menu « … » : liens moins utilisés (RC, consultation, avis, historique, agenda, modifier)
+  const plus=[
+    el("a",{href:lienRC,target:"_blank",rel:"noopener",title:titreRC},atx?"⬇ Télécharger le RC":"⬇ RC"),
+    atx?el("a",{href:atx.consultation,target:"_blank",rel:"noopener"},"Consultation"):null,
+    (m.manuel&&atx&&m.urlAvis===m.urlDocs)?null:el("a",{href:m.urlAvis,target:"_blank",rel:"noopener"},/boamp\.fr/i.test(m.urlAvis||"")?"Avis BOAMP":"Page de la consultation"),
+    el("button",{type:"button",title:"Marchés déjà attribués par cet acheteur (DECP)",onclick:()=>historiqueAcheteur(m)},"Historique acheteur")];
   const docs=el("div",{class:"docs"},
-    el("a",{class:"btn btn-plein",href:lienRC,target:"_blank",rel:"noopener",title:titreRC},atx?"⬇ Télécharger le RC":"⬇ RC"),
     el("a",{class:"btn btn-rouge",href:lienDCE,target:"_blank",rel:"noopener",onclick:ev=>boutonDce(ev,m,atx,lienDCE),title:atx?"Téléchargement direct du DCE complet (retrait anonyme). Le premier téléchargement de la journée peut prendre jusqu'à une minute.":titreRC.replace("le RC s'y télécharge, seul ou dans le DCE","le DCE s'y télécharge")},atx?"⬇ Télécharger le DCE":"⬇ DCE"),
-    atx?el("a",{class:"btn",href:atx.consultation,target:"_blank",rel:"noopener"},"Consultation"):null,
-    (m.manuel&&atx&&m.urlAvis===m.urlDocs)?null:el("a",{class:"btn",href:m.urlAvis,target:"_blank",rel:"noopener"},/boamp\.fr/i.test(m.urlAvis||"")?"Avis BOAMP":"Page de la consultation"),
-    el("button",{class:"btn",type:"button",title:"Marchés déjà attribués par cet acheteur (DECP)",onclick:()=>historiqueAcheteur(m)},"Historique acheteur"));
+    );
   const sts=el("div",{class:"statuts",role:"group","aria-label":"Statut de suivi"});
+  // ⭐ À suivre / J'y réponds
   for(const [k,lib] of Object.entries(LIB_STATUT)){
     const b=el("button",{type:"button",class:"statut","data-s":k,"aria-pressed":String(st===k),text:lib});
     b.onclick=()=>changerStatut(m,k);
     sts.append(b);
   }
   if(m.manuel){
-    docs.append(el("button",{class:"btn",type:"button",title:"Corriger ou compléter les informations de ce marché",onclick:()=>ouvrirAjout(manuels[m.idweb]||m)},"✎ Modifier"));
-    if(manuels[m.idweb]) docs.append(el("button",{class:"btn btn-rouge",type:"button",title:"Retirer ce marché de la recherche",onclick:()=>retirerManuel(manuels[m.idweb])},"Retirer"));
+    plus.push(el("button",{type:"button",title:"Corriger ou compléter les informations de ce marché",onclick:()=>ouvrirAjout(manuels[m.idweb]||m)},"✎ Modifier"));
+    if(manuels[m.idweb]) plus.push(el("button",{type:"button",title:"Retirer ce marché de la recherche",onclick:()=>retirerManuel(manuels[m.idweb])},"Retirer de la liste"));
   }
   if(st==="reponse") docs.append(boutonDossier(m),boutonOffreDeposee(m));
-  { const at=attributionEquipe(m); if(at) docs.append(at); }
+  { const at=attributionEquipe(m); if(at) docs.append(at); else if(st==="reponse"&&statuts[m.idweb].qui) docs.append(el("div",{class:"responsable"},el("span",{class:"responsable-lib",text:"Répond"}),el("span",{class:"responsable-nom",text:statuts[m.idweb].qui}))); }
   if(st==="reponse") deposeSurCarte(c,m);
-  if(m.limite&&joursRestants(m.limite)>=0) docs.append(menuAgenda(m));
-  c.append(el("div",{class:"pied"},docs,sts));
+  if(m.limite&&joursRestants(m.limite)>=0){ const ag=menuAgenda(m); plus.push(el("span",{class:"pop-titre",text:"📅 Ajouter à l'agenda"}),...ag.querySelector(".pop").children); }
+  docs.append(menuPlus(plus));
+  c.append(el("div",{class:"pied"},sts,docs));
   if(st==="reponse"||resultats[m.idweb]) c.append(ligneSuiviOffre(m));
   const panneau=el("div",{class:"ia",hidden:true});
   const bIA=el("button",{class:"plus-ia",type:"button","aria-expanded":"false"},el("span",{class:"fleche",text:"▾"}),"En savoir plus : analyse du règlement de consultation");
@@ -268,4 +273,14 @@ function afficherAnalyse(m,atx,panneau,r){
     el("button",{class:"lien-plus",type:"button",onclick:()=>lancerAnalyse(m,atx,panneau,true,r.mode)},"Relancer"),
     !ia&&r.ia?" · ":null, !ia&&r.ia?el("button",{class:"lien-plus",type:"button",onclick:()=>lancerAnalyse(m,atx,panneau,false,"ia")},"Approfondir avec l'IA"):null,
     ia?" · ":null, ia?el("button",{class:"lien-plus",type:"button",onclick:()=>lancerAnalyse(m,atx,panneau,false)},"Voir la lecture sans IA"):null));
+}
+
+// petit menu « … » de l'encart (même présentation que le menu Agenda)
+function menuPlus(items){
+  const d=el("details",{class:"menu-agenda menu-plus"});
+  const pop=el("div",{class:"pop"},items.filter(Boolean));
+  pop.addEventListener("click",e=>{ if(e.target.closest("a,button")) d.open=false; });
+  d.append(el("summary",{class:"btn",title:"Autres actions : RC, avis, historique de l'acheteur, agenda","aria-label":"Autres actions"},"…"),pop);
+  d.addEventListener("toggle",()=>{ if(d.open) document.querySelectorAll(".menu-agenda[open]").forEach(x=>{ if(x!==d) x.open=false; }); });
+  return d;
 }
