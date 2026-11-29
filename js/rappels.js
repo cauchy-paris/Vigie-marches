@@ -38,7 +38,8 @@ function afficherRappels(){
       el("span",{class:"jj"+(j<=2?" vite":""),text:libJ(j)}),
       el("button",{class:"lien",type:"button",onclick:()=>montrerCarte(m),text:m.objet}),
       el("span",{class:"s",text:[m.acheteur,LIB_STATUT[statut],"remise "+fmtDate(m.limite,true)].filter(Boolean).join(" · ")}),
-      menuAgenda(m,true)))));
+      menuAgenda(m,true),
+      el("button",{class:"mini supp-rappel",type:"button",title:"Ce marché ne me convient pas : le supprimer avec son dossier de réponse","aria-label":"Supprimer « "+(m.objet||"").slice(0,80)+" »",onclick:()=>ouvrirSuppression([m.idweb])},"🗑 Supprimer")))));
 }
 function notifier(titre,corps,tag,surClic){
   try{

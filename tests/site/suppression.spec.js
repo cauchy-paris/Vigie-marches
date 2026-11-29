@@ -102,3 +102,35 @@ test("un marché pris par un autre collaborateur : retiré de ma liste, son doss
   await expect(page.locator("#listeSuivi .suivi-ligne")).toHaveCount(2);
   expect(await dossiersPresents(page)).toEqual(["Autre dossier", noms[0]].sort());
 });
+
+test("la corbeille d'un encart supprime ce seul marché et son dossier", async ({ page, erreurs }) => {
+  const noms = await preparer(page, { "T-1": false, "T-2": false });
+  await page.click('#listeSuivi .suivi-ligne:has(.carte[data-id="T-1"]) .suivi-poubelle');
+  const boite = page.locator('[role="dialog"][aria-label="Supprimer des marchés"]');
+  await expect(boite).toContainText("Supprimer 1 marché de « Mes réponses » ?");
+  await expect(boite).toContainText(noms[0]);
+  await expect(boite.locator("button.btn-supprimer")).toHaveText("Supprimer 1 marché et 1 dossier");
+  await boite.locator("button.btn-supprimer").click();
+  await expect(page.locator("#listeSuivi .suivi-ligne")).toHaveCount(2);
+  await expect(page.locator("#listeSuivi")).not.toContainText("Ravalement façade école");
+  expect(await dossiersPresents(page)).toEqual(["Autre dossier", noms[1]].sort());
+  expect(erreurs).toEqual([]);
+});
+
+test("supprimer un marché depuis les rappels, avec son dossier", async ({ page, erreurs }) => {
+  // T-2 : remise dans 3 jours, il apparaît dans les rappels
+  const st = JSON.parse(JSON.stringify(STATUTS));
+  st["T-2"].m.limite = new Date(Date.now() + 3 * 864e5).toISOString();
+  await page.addInitScript(s => { if (!localStorage.getItem("vigie.statuts.v1")) localStorage.setItem("vigie.statuts.v1", JSON.stringify(s)); }, st);
+  const noms = await preparer(page, { "T-2": false });
+  const rappels = page.locator("#annRappels");
+  await expect(rappels).toContainText("Peinture gymnase");
+  await rappels.locator("li", { hasText: "Peinture gymnase" }).locator(".supp-rappel").click();
+  const boite = page.locator('[role="dialog"][aria-label="Supprimer des marchés"]');
+  await expect(boite).toContainText(noms[0]);
+  await boite.locator("button.btn-supprimer").click();
+  await expect(rappels).toBeHidden();
+  await expect(page.locator("#listeSuivi .suivi-ligne")).toHaveCount(2);
+  expect(await dossiersPresents(page)).toEqual(["Autre dossier"]);
+  expect(erreurs).toEqual([]);
+});
