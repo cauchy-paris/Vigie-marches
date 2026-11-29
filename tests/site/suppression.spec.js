@@ -134,3 +134,41 @@ test("supprimer un marché depuis les rappels, avec son dossier", async ({ page,
   expect(await dossiersPresents(page)).toEqual(["Autre dossier"]);
   expect(erreurs).toEqual([]);
 });
+
+test("dossier impossible à supprimer (fichier ouvert) : le marché sort quand même de la liste", async ({ page, erreurs }) => {
+  const noms = await preparer(page, { "T-1": false });
+  await page.evaluate(() => { FileSystemDirectoryHandle.prototype.removeEntry = async () => { throw new DOMException("ouvert", "NoModificationAllowedError"); }; });
+  await page.click('#listeSuivi .suivi-ligne:has(.carte[data-id="T-1"]) .suivi-poubelle');
+  const boite = page.locator('[role="dialog"][aria-label="Supprimer des marchés"]');
+  await expect(boite).toContainText(noms[0]);
+  await boite.locator("button.btn-supprimer").click();
+  await expect(page.locator("#listeSuivi .suivi-ligne")).toHaveCount(2);
+  await expect(page.locator("#nbSuivis")).toHaveText("2");
+  await expect(page.locator(".journal")).toContainText("supprimez-le à la main");
+  expect(erreurs).toEqual([]);
+});
+
+test("un marché supprimé ne revient pas avec le suivi d'équipe", async ({ page, erreurs }) => {
+  await preparer(page, {});
+  await page.evaluate(() => {
+    window.appels = []; const m1 = statuts["T-1"].m;
+    window.appelEquipe = async (chemin, corps) => {
+      appels.push(chemin);
+      if (chemin === "liste") return { moi: "moi@a.fr", chef: false, membres: [{ email: "moi@a.fr", nom: "Moi" }],
+        entrees: [{ id: "T-1", collab: "moi@a.fr", par: "moi@a.fr", etape: "prepa", maj: "2026-11-20T10:00:00Z", m: m1 }] };
+      throw new Error("serveur indisponible"); // la libération échoue : le marché ne doit pas revenir pour autant
+    };
+  });
+  await page.evaluate(() => chargerEquipe());
+  await page.evaluate(() => chargerEquipe());
+  expect(await page.evaluate(() => Equipe.charge && !!Equipe.entrees["T-1"])).toBe(true);
+  await page.click('#listeSuivi .suivi-ligne:has(.carte[data-id="T-1"]) .suivi-poubelle');
+  const boite = page.locator('[role="dialog"][aria-label="Supprimer des marchés"]');
+  await boite.locator("button.btn-supprimer").click();
+  await expect(page.locator("#nbSuivis")).toHaveText("2");
+  await page.evaluate(() => chargerEquipe());
+  await expect(page.locator("#nbSuivis")).toHaveText("2");
+  expect(await page.evaluate(() => Object.keys(statuts).sort())).toEqual(["T-2", "T-3"]);
+  expect(await page.evaluate(() => appels.filter(x => x === "liberer").length)).toBeGreaterThan(0);
+  expect(erreurs).toEqual([]);
+});

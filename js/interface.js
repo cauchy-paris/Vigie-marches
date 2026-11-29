@@ -17,12 +17,12 @@ function changerStatut(m,k){
     });
     return;
   }
-  if(actuel==="reponse"&&equipeVisible()) equipeLiberer(m.idweb);
+  if(actuel==="reponse"&&(equipeVisible()||Equipe.entrees[m.idweb])) equipeLiberer(m.idweb);
   appliquerStatut(m,k,actuel);
 }
 function appliquerStatut(m,k,actuel,qui){
   if(actuel===k){ delete statuts[m.idweb]; toast("Statut retiré"); }
-  else{ statuts[m.idweb]={statut:k,date:new Date().toISOString(),m:snapshot(m),...(statuts[m.idweb]&&statuts[m.idweb].dce?{dce:statuts[m.idweb].dce}:{}),...(k==="reponse"&&qui?{qui}:{})}; toast("« "+LIB_STATUT[k]+" » enregistré"); if(k==="reponse") preparerDossier(m).finally(()=>synchroTableau(false)); }
+  else{ if(typeof oublierSupprime==="function") oublierSupprime(m.idweb); statuts[m.idweb]={statut:k,date:new Date().toISOString(),m:snapshot(m),...(statuts[m.idweb]&&statuts[m.idweb].dce?{dce:statuts[m.idweb].dce}:{}),...(k==="reponse"&&qui?{qui}:{})}; toast("« "+LIB_STATUT[k]+" » enregistré"); if(k==="reponse") preparerDossier(m).finally(()=>synchroTableau(false)); }
   if(!ecrire(CLE_STATUTS,statuts)) toast("Attention : ce navigateur bloque l'enregistrement local");
   document.querySelectorAll('.carte[data-id="'+CSS.escape(m.idweb)+'"]').forEach(c=>c.replaceWith(carte(m)));
   majCompteSuivis(); afficherRappels();
