@@ -384,7 +384,12 @@ select.attribuer{border:1.5px solid var(--trait);border-radius:8px;padding:6px 8
 .btn-supprimer:hover{filter:brightness(.92)}
 .btn-supprimer:disabled{opacity:.45;cursor:not-allowed;filter:none}
 .suivi-ligne{display:grid;grid-template-columns:34px minmax(0,1fr);gap:8px;align-items:start}
-.suivi-coche{display:flex;justify-content:center;padding-top:16px;cursor:pointer}
+.suivi-gauche{display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:16px}
+.suivi-coche{display:flex;justify-content:center;cursor:pointer}
+.suivi-poubelle{width:30px;height:30px;border:1.5px solid var(--rouge);border-radius:8px;background:var(--blanc);color:var(--rouge);cursor:pointer;font-size:15px;line-height:1;padding:0}
+.suivi-poubelle:hover,.suivi-poubelle:focus-visible{background:var(--rouge);color:var(--blanc)}
+.annonce .mini.supp-rappel{border-color:var(--rouge);color:var(--rouge)}
+.annonce .mini.supp-rappel:hover{background:var(--rouge);color:var(--blanc)}
 .supp-liste{margin:0;padding:0 0 0 18px;display:grid;gap:8px;max-height:45vh;overflow:auto;font-size:13.5px}
 .supp-liste li{display:grid;gap:2px}
 .supp-a{color:var(--gris);font-size:12.5px}

@@ -1,7 +1,8 @@
-/* Vigie Marchés : suppression de plusieurs marchés de « Mes marchés », avec leur dossier de réponse. */
+/* Vigie Marchés : suppression de marchés de « Mes réponses » et des rappels, avec leur dossier de réponse. */
 "use strict";
 /* ====================================================================
-   Dans « Mes marchés », une case à cocher devant chaque encart et un bouton « Supprimer ».
+   Dans « Mes réponses », une case à cocher et une corbeille devant chaque encart, et un bouton
+   « Supprimer » pour les marchés cochés ; une corbeille aussi sur chaque ligne des rappels.
    La suppression retire le marché de la liste (statut, marché ajouté, suivi de l'offre,
    rectificatifs, ligne du tableau Excel) et met son dossier de réponse à la corbeille du drive.
    Travail d'équipe : un marché pris par un autre collaborateur est seulement retiré de ma
@@ -50,7 +51,10 @@ function majBarreSuivi(visibles){
 function ligneSuivi(m){
   const cb=el("input",{type:"checkbox",value:m.idweb,checked:selSuivi.has(m.idweb),"aria-label":"Sélectionner « "+(m.objet||"").slice(0,80)+" »"});
   cb.onchange=()=>{ if(cb.checked) selSuivi.add(m.idweb); else selSuivi.delete(m.idweb); majBarreSuivi(); };
-  return el("div",{class:"suivi-ligne"},el("label",{class:"suivi-coche",title:"Sélectionner ce marché"},cb),carte(m));
+  // corbeille de l'encart : supprime ce seul marché (même fenêtre de confirmation)
+  const poubelle=el("button",{class:"suivi-poubelle",type:"button",title:"Supprimer ce marché et son dossier de réponse","aria-label":"Supprimer « "+(m.objet||"").slice(0,80)+" »",text:"🗑"});
+  poubelle.onclick=()=>ouvrirSuppression([m.idweb]);
+  return el("div",{class:"suivi-ligne"},el("div",{class:"suivi-gauche"},el("label",{class:"suivi-coche",title:"Sélectionner ce marché"},cb),poubelle),carte(m));
 }
 function initSuppression(){
   const tout=$("#suiviTout"), b=$("#btnSupprimer"); if(!tout||!b) return;
@@ -64,6 +68,7 @@ function initSuppression(){
 /* ---------- fenêtre de confirmation ---------- */
 let suppressionEnCours=false;
 async function ouvrirSuppression(ids){
+  ids=ids.filter(id=>statuts[id]);
   if(!ids.length||suppressionEnCours) return;
   // accès au drive demandé tout de suite (le clic autorise la fenêtre Microsoft ou l'accès au dossier du PC)
   const accesP=accesTableau(true).catch(e=>({erreur:e}));
@@ -77,7 +82,7 @@ async function ouvrirSuppression(ids){
   const note=el("p",{class:"note"});
   const bOk=el("button",{class:"btn btn-supprimer",type:"button",disabled:true},"Supprimer "+n+" marché"+pl);
   const boite=el("div",{class:"captcha panneau",role:"dialog","aria-modal":"true","aria-label":"Supprimer des marchés"},
-    el("h3",{text:"Supprimer "+n+" marché"+pl+" de « Mes marchés » ?"}),
+    el("h3",{text:"Supprimer "+n+" marché"+pl+" de « Mes réponses » ?"}),
     el("p",{class:"note",text:"Le marché sort de votre liste, avec son statut, le suivi de l'offre et sa ligne du tableau Excel. Il reste trouvable dans la recherche."}),
     etat,liste,blocDossiers,note,
     el("div",{class:"actions"},el("button",{class:"btn",type:"button",onclick:fermer},"Annuler"),bOk));
@@ -131,7 +136,7 @@ async function supprimerMarches(ids,dossiers,acces){
       if(resultats[id]){ delete resultats[id]; sauverResultats(); }
       if(rectif.par[id]){ delete rectif.par[id]; sauverRectif(); }
       selSuivi.delete(id); retires.push(id);
-      J.ligne("✓ « "+objet+" » retiré de Mes marchés","ok");
+      J.ligne("✓ « "+objet+" » retiré de Mes réponses","ok");
     }
     if(retires.length){
       ecrire(CLE_STATUTS,statuts);
