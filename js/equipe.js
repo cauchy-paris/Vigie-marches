@@ -40,6 +40,8 @@ async function chargerEquipe(){
     Equipe.silence=true;
     try{
       for(const e of Object.values(Equipe.entrees)){
+        // marché supprimé de « Mes réponses » depuis sa dernière modification : on ne le remet pas
+        if(typeof supprimeApres==="function"&&supprimeApres(e.id,e.maj)){ if(e.collab===Equipe.moi) equipeLiberer(e.id); continue; }
         // marché attribué à moi par l'administrateur : il arrive dans « Mes marchés »
         if(e.collab===Equipe.moi&&(!statuts[e.id]||statuts[e.id].statut!=="reponse")&&e.m&&e.m.objet){
           statuts[e.id]={statut:"reponse",date:new Date().toISOString(),m:{deps:[],types:[],descripteurs:[],lots:[],cpv:[],urls:[],...e.m},...(statuts[e.id]&&statuts[e.id].dce?{dce:statuts[e.id].dce}:{})};

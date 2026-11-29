@@ -9,6 +9,17 @@
    liste ; son dossier et son attribution ne sont pas touchés.
    ==================================================================== */
 const selSuivi=new Set();
+/* Marchés supprimés (id -> date) : le suivi d'équipe ne doit pas les remettre dans la liste
+   (une attribution plus récente que la suppression, elle, revient normalement). */
+const CLE_SUPPRIMES="vigie.supprimes.v1";
+function marquerSupprimes(ids){
+  const x=lire(CLE_SUPPRIMES,{}), now=new Date().toISOString(), vieux=new Date(Date.now()-90*864e5).toISOString();
+  for(const [k,d] of Object.entries(x)) if(d<vieux) delete x[k];
+  ids.forEach(id=>x[id]=now); ecrire(CLE_SUPPRIMES,x);
+}
+function oublierSupprime(id){ const x=lire(CLE_SUPPRIMES,{}); if(x[id]){ delete x[id]; ecrire(CLE_SUPPRIMES,x); } }
+// vrai si le marché a été supprimé après la dernière modification de son entrée d'équipe
+function supprimeApres(id,maj){ const d=lire(CLE_SUPPRIMES,{})[id]; return !!d&&(!maj||d>=new Date(maj).toISOString()); }
 
 const normNom=t=>propre(t||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
 const sansDate=n=>n.replace(/^\d{10}_/,"");
@@ -121,16 +132,21 @@ async function ouvrirSuppression(ids){
 async function supprimerMarches(ids,dossiers,acces){
   suppressionEnCours=true;
   const J=journal("Suppression de marchés");
-  const retires=[];
+  const retires=[], echecs=[];
   try{
+    // suivi d'équipe pas encore chargé : on l'attend un peu, pour libérer aussi mes marchés côté équipe
+    if(!Equipe.charge&&window.Comptes&&Comptes.session&&Comptes.session()) await Promise.race([chargerEquipe(),new Promise(ok=>setTimeout(ok,8000))]).catch(()=>{});
     for(const id of ids){
       const s=statuts[id]; if(!s) continue;
       const objet=(s.m&&s.m.objet||id).slice(0,80), d=dossiers[id];
       if(d&&acces&&!prisParAutre(id)){
+        // dossier impossible à mettre à la corbeille (fichier ouvert, drive occupé…) : le marché est retiré quand même,
+        // et l'on indique le dossier à supprimer à la main
         try{ const r=await acces.supprimer(d); J.ligne(r==="ok"?"✓ Dossier « "+d.nom+" » mis à la corbeille":"Dossier « "+d.nom+" » déjà absent",r==="ok"?"ok":""); }
-        catch(e){ J.ligne("✗ « "+objet+" » : dossier non supprimé ("+(e.message||e)+"). Le marché reste dans la liste.","ko"); continue; }
+        catch(e){ echecs.push(d.nom); J.ligne("✗ Dossier « "+d.nom+" » non supprimé ("+(e.message||e)+") : supprimez-le à la main dans votre drive.","ko"); }
       }
-      if(!prisParAutre(id)&&Equipe.entrees[id]&&Equipe.entrees[id].collab===Equipe.moi) equipeLiberer(id);
+      const eq=Equipe.entrees[id];
+      if(!prisParAutre(id)&&eq&&eq.collab===Equipe.moi) equipeLiberer(id);
       delete statuts[id];
       if(manuels[id]){ delete manuels[id]; sauverManuels(); }
       if(resultats[id]){ delete resultats[id]; sauverResultats(); }
@@ -139,12 +155,13 @@ async function supprimerMarches(ids,dossiers,acces){
       J.ligne("✓ « "+objet+" » retiré de Mes réponses","ok");
     }
     if(retires.length){
+      marquerSupprimes(retires);
       ecrire(CLE_STATUTS,statuts);
       majCompteSuivis(); afficherSuivi(); afficherRappels(); afficherManuels(); afficherModifs();
       retires.forEach(id=>document.querySelectorAll('#liste .carte[data-id="'+CSS.escape(id)+'"]').forEach(c=>{ if(c._m) c.replaceWith(carte(c._m)); }));
       if(!$("#vue-suivi").hidden) afficherBord();
       if(acces) await retirerLignesTableau(acces,retires,J);
-      toast(retires.length+" marché"+(retires.length>1?"s":"")+" supprimé"+(retires.length>1?"s":""));
+      toast(retires.length+" marché"+(retires.length>1?"s":"")+" supprimé"+(retires.length>1?"s":"")+(echecs.length?" ; "+echecs.length+" dossier"+(echecs.length>1?"s":"")+" à supprimer à la main (voir le détail)":""));
     }
   }finally{ suppressionEnCours=false; }
 }

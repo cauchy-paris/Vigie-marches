@@ -9,7 +9,7 @@
 (function () {
   "use strict";
   const CLES = ["vigie.statuts.v1", "vigie.manuels.v1", "vigie.filtres.v1", "vigie.onedrive.v1", "vigie.imap.v1", "vigie.mail.v1",
-    "vigie.rappels.v1", "vigie.rectif.v1", "vigie.profil.v1", "vigie.resultats.v1", "vigie.tableau.v1", "vigie.visite.v1"];
+    "vigie.rappels.v1", "vigie.rectif.v1", "vigie.profil.v1", "vigie.resultats.v1", "vigie.tableau.v1", "vigie.visite.v1", "vigie.supprimes.v1"];
   // listes à fusionner élément par élément lors de la toute première synchronisation d'un appareil
   const LISTES = new Set(["vigie.statuts.v1", "vigie.manuels.v1", "vigie.resultats.v1"]);
   const META = "vigie.synchro.v1";
