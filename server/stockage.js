@@ -52,6 +52,11 @@ create table if not exists vigie_demandes (
   hachage text not null,
   cree timestamptz not null default now()
 );
+create table if not exists vigie_reglages (
+  societe text primary key references vigie_societes(id) on delete cascade,
+  contenu jsonb not null,
+  maj timestamptz not null default now()
+);
 create table if not exists vigie_sauvegardes (
   jour date primary key,
   contenu jsonb not null,
@@ -83,6 +88,9 @@ async function ouvrirBase(url, variable, preparer) {
     }
   }
   const societes = (await pool.query("select * from vigie_societes order by nom")).rows.map(versSociete);
+  // réglages communs de chaque société (drive, profil, alertes mail…)
+  const regs = new Map((await pool.query("select societe, contenu from vigie_reglages")).rows.map(l => [l.societe, l.contenu]));
+  for (const s of societes) if (regs.has(s.id)) s.reg = regs.get(s.id);
   const comptes = (await pool.query("select * from vigie_comptes order by email")).rows.map(versCompte);
   const demandes = (await pool.query("select * from vigie_demandes order by cree")).rows.map(versDemande);
   const lu = preparer({ societes, comptes });
@@ -103,6 +111,7 @@ async function ouvrirBase(url, variable, preparer) {
     mode: "base", societes: lu.societes, comptes: lu.comptes, demandes,
     ecrireCompte, ecrireSociete,
     ecrireDemande: x => pool.query("insert into vigie_demandes (id, email, nom, societe, telephone, message, hachage, cree) values ($1,$2,$3,$4,$5,$6,$7,$8)", [x.id, x.e, x.n, x.soc, x.tel, x.msg, x.h, x.c]),
+    ecrireReglages: (id, reg) => pool.query("insert into vigie_reglages (societe, contenu, maj) values ($1, $2, now()) on conflict (societe) do update set contenu = excluded.contenu, maj = now()", [id, JSON.stringify(reg || {})]),
     supprimerDemande: id => pool.query("delete from vigie_demandes where id = $1", [id]),
     supprimerCompte: e => pool.query("delete from vigie_comptes where email = $1", [e]),
     supprimerSociete: id => pool.query("delete from vigie_societes where id = $1", [id]),
@@ -122,7 +131,7 @@ async function ouvrirBase(url, variable, preparer) {
 function ouvrirVariable(variable, preparer) {
   const brut = lireVariable(variable), lu = preparer(brut);
   const rien = async () => {};
-  return { mode: "variable", societes: lu.societes, comptes: lu.comptes, demandes: brut.demandes, ecrireCompte: rien, ecrireSociete: rien, ecrireDemande: rien, supprimerDemande: rien, supprimerCompte: rien, supprimerSociete: rien, copieDuJour: rien, copies: async () => [], copie: async () => null, pool: null, fermer: rien };
+  return { mode: "variable", societes: lu.societes, comptes: lu.comptes, demandes: brut.demandes, ecrireCompte: rien, ecrireSociete: rien, ecrireDemande: rien, supprimerDemande: rien, ecrireReglages: rien, supprimerCompte: rien, supprimerSociete: rien, copieDuJour: rien, copies: async () => [], copie: async () => null, pool: null, fermer: rien };
 }
 
 async function ouvrir(preparer) {
