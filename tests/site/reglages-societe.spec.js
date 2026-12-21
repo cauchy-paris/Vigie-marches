@@ -79,3 +79,24 @@ test("le drive et le profil réglés par l'administrateur s'appliquent au collab
   await ctx2.close();
   expect(erreurs).toEqual([]);
 });
+
+test("l'administrateur Vigie ouvre l'espace d'une société : comptes, réglages communs, notes de suivi", async ({ page }) => {
+  const erreurs = []; page.on("pageerror", e => erreurs.push(e.message));
+  await preparer(page);
+  await seConnecter(page, "farid@exemple.fr", "motdepasse-farid");
+  await page.click("#btnCompte");
+  await page.click(".cx-menu button:has-text('Gérer les comptes')");
+  const gestion = page.locator("dialog.cx-dlg").first();
+  await gestion.locator("tr:has-text('Cauchy') button:has-text('Espace')").click();
+  const espace = page.locator("dialog.cx-dlg:has-text('Espace de « Cauchy »')");
+  await expect(espace).toContainText("julie@exemple.fr");
+  await expect(espace).toContainText("Dossier de réponse (drive)");
+  await espace.locator("textarea").fill("Contrat annuel, contact : Farid.");
+  await espace.locator("button:has-text('Enregistrer les notes')").click();
+  await expect(espace.locator(".cx-msg.ok")).toContainText("Notes enregistrées");
+  if (process.env.CAPTURES) await espace.screenshot({ path: process.env.CAPTURES + "/4-espace.png" });
+  await espace.locator(".cx-fermer").click();
+  await gestion.locator("tr:has-text('Cauchy') button:has-text('Espace')").click();
+  await expect(page.locator("dialog.cx-dlg:has-text('Espace de « Cauchy »') textarea")).toHaveValue("Contrat annuel, contact : Farid.");
+  expect(erreurs).toEqual([]);
+});

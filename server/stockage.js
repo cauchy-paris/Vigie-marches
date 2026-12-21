@@ -21,7 +21,7 @@ function lireVariable(texte) {
 const jour = d => (d instanceof Date ? d.toISOString() : String(d || "")).slice(0, 10);
 const versCompte = l => ({ e: l.email, n: l.nom, r: l.role, s: l.societe, h: l.hachage, v: l.version, ...(l.provisoire ? { t: 1 } : {}), c: jour(l.cree) });
 const versDemande = l => ({ id: l.id, e: l.email, n: l.nom, soc: l.societe, tel: l.telephone || "", msg: l.message || "", h: l.hachage, c: (l.cree instanceof Date ? l.cree.toISOString() : String(l.cree || "")) });
-const versSociete = l => ({ id: l.id, nom: l.nom, places: l.places == null ? null : Number(l.places), actif: l.actif !== false, c: jour(l.cree) });
+const versSociete = l => ({ id: l.id, nom: l.nom, places: l.places == null ? null : Number(l.places), actif: l.actif !== false, c: jour(l.cree), ...(l.notes ? { notes: l.notes } : {}) });
 
 const SCHEMA = `
 create table if not exists vigie_societes (
@@ -31,6 +31,7 @@ create table if not exists vigie_societes (
   actif boolean not null default true,
   cree date not null default current_date
 );
+alter table vigie_societes add column if not exists notes text not null default '';
 create table if not exists vigie_comptes (
   email text primary key,
   nom text not null,
@@ -104,8 +105,8 @@ async function ouvrirBase(url, variable, preparer) {
     [c.e, c.n, c.r, c.s, c.h, c.v, !!c.t, c.c || jour(new Date())]);
   }
   async function ecrireSociete(s) {
-    await pool.query(`insert into vigie_societes (id, nom, places, actif, cree) values ($1,$2,$3,$4,$5)
-      on conflict (id) do update set nom = excluded.nom, places = excluded.places, actif = excluded.actif`, [s.id, s.nom, s.places, s.actif, s.c || jour(new Date())]);
+    await pool.query(`insert into vigie_societes (id, nom, places, actif, cree, notes) values ($1,$2,$3,$4,$5,$6)
+      on conflict (id) do update set nom = excluded.nom, places = excluded.places, actif = excluded.actif, notes = excluded.notes`, [s.id, s.nom, s.places, s.actif, s.c || jour(new Date()), s.notes || ""]);
   }
   return {
     mode: "base", societes: lu.societes, comptes: lu.comptes, demandes,

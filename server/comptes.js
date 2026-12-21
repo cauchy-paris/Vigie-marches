@@ -35,6 +35,7 @@ const MAX_DEMANDES = 200;
 // réglages communs aux collaborateurs d'une société (gardés sur le serveur, appliqués à chacun)
 const CLES_SOCIETE = ["vigie.onedrive.v1", "vigie.tableau.v1", "vigie.profil.v1", "vigie.imap.v1", "vigie.mail.v1"];
 const MAX_REGLAGES = 60000;
+const MAX_NOTES = 4000; // notes SAV de l'administrateur Vigie sur une société
 const inscriptionOuverte = () => !/^(non|0|false|off)$/i.test(String(process.env.VIGIE_INSCRIPTION || "").trim());
 const ROLES = new Set(["admin", "gerant", "utilisateur"]);
 let stock = null;
@@ -43,7 +44,7 @@ const aujourdhui = () => new Date().toISOString().slice(0, 10);
 // remet en ordre ce qui est lu : rôles connus, chaque compte rattaché à une société existante
 // (les comptes d'avant les sociétés vont tous dans une « Société principale » à renommer)
 function preparer({ societes: ls, comptes: lc }) {
-  const socs = ls.map(x => ({ id: String(x.id), nom: String(x.nom), places: x.places == null ? null : Number(x.places), actif: x.actif !== false, c: x.c || aujourdhui(), ...(x.reg && typeof x.reg === "object" ? { reg: x.reg } : {}) }));
+  const socs = ls.map(x => ({ id: String(x.id), nom: String(x.nom), places: x.places == null ? null : Number(x.places), actif: x.actif !== false, c: x.c || aujourdhui(), ...(x.notes ? { notes: String(x.notes) } : {}), ...(x.reg && typeof x.reg === "object" ? { reg: x.reg } : {}) }));
   const ids = new Set(socs.map(x => x.id));
   let principale = null;
   const cpts = lc.map(c0 => {
@@ -251,6 +252,25 @@ async function prevenirDemandeur(x, ouvert) {
   } catch (e) { console.log("Comptes : mail au demandeur impossible", x.e, e.message); return false; }
 }
 
+/* ---------- réglages communs d'une société (par son administrateur, ou par l'administrateur Vigie pour le SAV) ---------- */
+async function changerReglages(soc, cles0, moi) {
+  const cles = cles0 && typeof cles0 === "object" ? cles0 : {};
+  const n = { ...(soc.reg || {}) };
+  for (const [k, v] of Object.entries(cles)) {
+    if (!CLES_SOCIETE.includes(k)) return { statut: 400, message: "Réglage inconnu : " + k };
+    if (v === null) { delete n[k]; continue; }
+    if (typeof v !== "string") return { statut: 400, message: "Réglage illisible : " + k };
+    if (k === "vigie.imap.v1" && /"motdepasse"\s*:\s*"[^"]/.test(v)) return { statut: 400, message: "Le mot de passe de messagerie ne doit pas être envoyé en clair." };
+    n[k] = { v, t: Date.now(), par: moi.e };
+  }
+  if (JSON.stringify(n).length > MAX_REGLAGES) return { statut: 413, message: "Réglages trop volumineux." };
+  await enregistrerReglages(soc, n);
+  soc.reg = n;
+  console.log(new Date().toISOString(), "Comptes : réglages communs de", soc.nom, "(" + Object.keys(cles).join(", ") + ") par", moi.e);
+  return null;
+}
+const vueReglages = soc => Object.fromEntries(Object.entries(soc.reg || {}).map(([k, x]) => [k, { ...x, nom: nomDe(x.par) }]));
+
 /* ---------- routes /compte/... ---------- */
 async function routeCompte(req, res, u, outils) {
   const { json } = outils;
@@ -265,9 +285,9 @@ async function routeCompte(req, res, u, outils) {
 async function routes(req, res, u, { json, lireCorps, ip }) {
   const chemin = u.pathname.slice("/compte/".length);
   if (chemin === "etat") return json(res, 200, { inscription: inscriptionOuverte() && comptes.size > 0, demo: demoOuverte() && comptes.size > 0, installe: comptes.size > 0, installable: !!process.env.VIGIE_CODE_INSTALLATION, oubli: mailConfigure(), sauvegardeAuto: sauvegardeAutomatique(), base: enBase() });
-  if (req.method !== "POST" && !["moi", "liste", "sauvegarde", "copies", "demandes", "reglages"].includes(chemin)) return json(res, 405, { message: "POST attendu" });
+  if (req.method !== "POST" && !["moi", "liste", "sauvegarde", "copies", "demandes", "reglages", "societe/espace"].includes(chemin)) return json(res, 405, { message: "POST attendu" });
   let c = {};
-  if (req.method === "POST") { try { c = JSON.parse(await lireCorps(req, chemin === "reglages" ? MAX_REGLAGES + 4000 : 4000) || "{}"); } catch (e) { return json(res, 400, { message: "Demande illisible." }); } }
+  if (req.method === "POST") { try { c = JSON.parse(await lireCorps(req, chemin === "reglages" || chemin === "societe/reglages" ? MAX_REGLAGES + 4000 : chemin === "societe/modifier" ? MAX_NOTES * 2 + 2000 : 4000) || "{}"); } catch (e) { return json(res, 400, { message: "Demande illisible." }); } }
   const email = String(c.email || "").trim().toLowerCase();
 
   if (chemin === "installation") {
@@ -390,25 +410,12 @@ async function routes(req, res, u, { json, lireCorps, ip }) {
     const soc = societes.get(moi.s);
     if (!soc) return json(res, 404, { message: "Société introuvable." });
     const chefSoc = moi.r === "admin" || moi.r === "gerant";
-    const reg = soc.reg || {};
-    const vue = () => ({ reglages: Object.fromEntries(Object.entries(soc.reg || {}).map(([k, x]) => [k, { ...x, nom: nomDe(x.par) }])), chef: chefSoc, societe: soc.nom, collaborateurs: membres(soc.id).length });
+    const vue = () => ({ reglages: vueReglages(soc), chef: chefSoc, societe: soc.nom, collaborateurs: membres(soc.id).length });
     if (req.method !== "POST") return json(res, 200, vue());
     if (!chefSoc) return json(res, 403, { message: "Seul l'administrateur de la société change les réglages communs." });
-    const cles = c.cles && typeof c.cles === "object" ? c.cles : {};
-    const n = { ...reg };
-    for (const [k, v] of Object.entries(cles)) {
-      if (!CLES_SOCIETE.includes(k)) return json(res, 400, { message: "Réglage inconnu : " + k });
-      if (v === null) { delete n[k]; continue; }
-      if (typeof v !== "string") return json(res, 400, { message: "Réglage illisible : " + k });
-      if (k === "vigie.imap.v1" && /"motdepasse"\s*:\s*"[^"]/.test(v)) return json(res, 400, { message: "Le mot de passe de messagerie ne doit pas être envoyé en clair." });
-      n[k] = { v, t: Date.now(), par: moi.e };
-    }
-    if (JSON.stringify(n).length > MAX_REGLAGES) return json(res, 413, { message: "Réglages trop volumineux." });
-    await enregistrerReglages(soc, n);
-    console.log(new Date().toISOString(), "Comptes : réglages communs de", soc.nom, "(" + Object.keys(cles).join(", ") + ") par", moi.e);
-    const sv = await sauvegarder();
-    soc.reg = n;
-    return json(res, 200, { ...vue(), sauvegarde: pourQui(sv, moi) });
+    const e = await changerReglages(soc, c.cles, moi);
+    if (e) return json(res, e.statut, { message: e.message });
+    return json(res, 200, { ...vue(), sauvegarde: pourQui(await sauvegarder(), moi) });
   }
 
   // ----- administration : administrateur Vigie (toutes les sociétés) ou administrateur de sa société -----
@@ -492,12 +499,22 @@ async function routes(req, res, u, { json, lireCorps, ip }) {
       console.log(new Date().toISOString(), "Comptes : société créée", x.nom, "par", moi.e);
       return json(res, 200, { societe: publicSociete(x), sauvegarde: await sauvegarder() });
     }
-    const x = societes.get(String(c.id || ""));
+    const x = societes.get(String(c.id || u.searchParams.get("id") || ""));
     if (!x) return json(res, 404, { message: "Société introuvable." });
+    // espace d'une société (SAV) : ses comptes, ses réglages communs, les notes de l'administrateur Vigie
+    if (chemin === "societe/espace") {
+      return json(res, 200, { societe: { ...publicSociete(x), notes: x.notes || "" }, comptes: membres(x.id).sort((a, b) => a.e.localeCompare(b.e)).map(publicCompte), reglages: vueReglages(x) });
+    }
+    if (chemin === "societe/reglages") {
+      const e = await changerReglages(x, c.cles, moi);
+      if (e) return json(res, e.statut, { message: e.message });
+      return json(res, 200, { reglages: vueReglages(x), sauvegarde: await sauvegarder() });
+    }
     if (chemin === "societe/modifier") {
       const n = { ...x };
       if ("nom" in c) { const nom = String(c.nom || "").trim().slice(0, 80); if (!nom) return json(res, 400, { message: "Nom de la société manquant." }); if (nomPris(nom, x.id)) return json(res, 409, { message: "Une société porte déjà ce nom." }); n.nom = nom; }
       if ("places" in c) { const l = lireSociete(c); if (l.erreur) return json(res, 400, { message: l.erreur }); n.places = l.places; }
+      if ("notes" in c) n.notes = String(c.notes || "").slice(0, MAX_NOTES);
       if ("actif" in c) {
         n.actif = !!c.actif;
         if (!n.actif && x.id === moi.s) return json(res, 400, { message: "Vous ne pouvez pas suspendre votre propre société." });
