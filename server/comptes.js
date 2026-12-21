@@ -410,7 +410,7 @@ async function routes(req, res, u, { json, lireCorps, ip }) {
     const soc = societes.get(moi.s);
     if (!soc) return json(res, 404, { message: "Société introuvable." });
     const chefSoc = moi.r === "admin" || moi.r === "gerant";
-    const vue = () => ({ reglages: vueReglages(soc), chef: chefSoc, societe: soc.nom, collaborateurs: membres(soc.id).length });
+    const vue = () => ({ reglages: vueReglages(soc), chef: chefSoc, societe: soc.nom, id: soc.id, collaborateurs: membres(soc.id).length });
     if (req.method !== "POST") return json(res, 200, vue());
     if (!chefSoc) return json(res, 403, { message: "Seul l'administrateur de la société change les réglages communs." });
     const e = await changerReglages(soc, c.cles, moi);

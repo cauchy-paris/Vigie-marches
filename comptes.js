@@ -392,10 +392,19 @@ dialog.cx-dlg.cx-large{width:min(900px,calc(100% - 32px))}
   // lit les réglages communs ; renvoie true si un réglage de cet appareil a changé
   async function reglagesSociete() {
     if (!session || enDemo()) return false;
+    // société connue de cet appareil avant la lecture (la session gardée date de la dernière connexion)
+    const avant = lireMetaSoc().s || (session.compte && session.compte.societe && session.compte.societe.id) || null;
     let r; try { r = await appel("reglages"); } catch (e) { return false; }
     regSoc = r;
-    const m = lireMetaSoc();
+    let m = lireMetaSoc();
     let change = false;
+    // compte déplacé dans une autre société : les réglages reçus de l'ancienne sont retirés de cet appareil
+    // (sinon un nouvel administrateur enverrait à sa société le drive de la précédente)
+    if (r.id && avant && avant !== r.id) {
+      for (const k of CLES_SOC) if (k in m.l && localStorage.getItem(k) === m.l[k]) { posee(k, null); change = true; }
+      m = { t: {}, l: {} };
+    }
+    m.s = r.id;
     for (const [k, x] of Object.entries(r.reglages)) {
       if (!CLES_SOC.includes(k)) continue;
       const brut = localStorage.getItem(k);
