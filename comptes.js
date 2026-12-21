@@ -95,6 +95,8 @@ dialog.cx-dlg.cx-large{width:min(900px,calc(100% - 32px))}
 .cx-roue svg{transition:transform .3s}.cx-roue:hover svg{transform:rotate(45deg)}
 .cx-demo-btn{background:#fff;color:var(--rouge,#d22d39);border:1.5px solid var(--rouge,#d22d39)}
 .cx-demo-btn:hover{background:var(--rouge-clair,#fdeced)}
+.cx-demande{display:grid;gap:8px;border:1.5px solid var(--trait,#d5ddef);border-left:4px solid var(--rouge,#d22d39);border-radius:10px;padding:10px 12px;background:#fff}
+.cx-demande .cx-options label{font-weight:600;font-size:13px}
 .cx-sep{display:flex;align-items:center;gap:10px;color:var(--gris,#5b6785);font-size:12px;margin:2px 0}.cx-sep::before,.cx-sep::after{content:"";flex:1;border-top:1px solid var(--trait,#d5ddef)}
 .cx-bandeau-demo{background:var(--rouge,#d22d39);color:#fff;font-size:13.5px;padding:7px 16px;display:flex;gap:6px 14px;align-items:center;justify-content:center;flex-wrap:wrap;text-align:center}
 .cx-bandeau-demo b{font-weight:800;letter-spacing:.04em}
@@ -145,6 +147,9 @@ dialog.cx-dlg.cx-large{width:min(900px,calc(100% - 32px))}
       champ("Mot de passe", { type: "password", name: "motdepasse", autocomplete: "current-password", required: true }),
       msg, bouton("Se connecter", "btn-plein"),
       el("p", { class: "cx-petit" }, el("a", { href: "#", text: "Mot de passe oublié ?", onclick: e => { e.preventDefault(); v.remove(); ecranOubli(suite, form.email.value); } })));
+    const zoneDemande = el("p", { class: "cx-petit", style: "font-size:13.5px", hidden: true }, "Pas encore de compte ? ",
+      el("a", { href: "#", text: "Demander un compte", onclick: e => { e.preventDefault(); v.remove(); ecranDemande(suite); } }));
+    form.append(zoneDemande);
     const zoneDemo = el("div", { style: "display:grid;gap:8px", hidden: true },
       el("div", { class: "cx-sep", text: "ou" }),
       el("button", { type: "button", class: "btn cx-demo-btn", onclick: () => { v.remove(); lancerDemo(suite); } }, "Essayer la démo, sans inscription"),
@@ -159,7 +164,7 @@ dialog.cx-dlg.cx-large{width:min(900px,calc(100% - 32px))}
       } catch (err) { clearTimeout(t); msg.className = "cx-msg err"; msg.textContent = err.message === "Failed to fetch" ? "Serveur injoignable, réessayez dans un instant." : err.message; occupe(form, false); }
     };
     // vérifie (et réveille le serveur) : propose l'installation s'il n'existe encore aucun compte
-    appel("etat").then(r => { if (!r.installe) { v.remove(); ecranInstallation(suite, r); } else if (r.demo) zoneDemo.hidden = false; }).catch(() => {});
+    appel("etat").then(r => { if (!r.installe) { v.remove(); ecranInstallation(suite, r); } else { if (r.demo) zoneDemo.hidden = false; if (r.inscription) zoneDemande.hidden = false; } }).catch(() => {});
   }
 
   /* ---------- accès démo ----------
@@ -231,6 +236,96 @@ dialog.cx-dlg.cx-large{width:min(900px,calc(100% - 32px))}
       catch (err) { clearTimeout(t); msg.className = "cx-msg err"; msg.textContent = err.message === "Failed to fetch" ? "Serveur injoignable, réessayez dans un instant." : err.message; occupe(form, false); }
     };
   }
+  /* ---------- « Demander un compte » : la demande attend la validation de l'administrateur Vigie ---------- */
+  function ecranDemande(suite) {
+    const msg = el("p", { class: "cx-msg", role: "alert" });
+    const form = el("form", { style: "display:grid;gap:12px" },
+      el("p", { class: "cx-petit", style: "font-size:13.5px", text: "Remplissez ce formulaire : l'administrateur de Vigie reçoit votre demande et la valide. Vous recevrez un mail dès que votre compte sera ouvert." }),
+      champ("Votre nom", { name: "nom", required: true, autocomplete: "name", maxlength: "80" }),
+      champ("Votre société", { name: "societe", required: true, autocomplete: "organization", maxlength: "80" }),
+      champ("Adresse mail", { type: "email", name: "email", required: true, autocomplete: "username" }),
+      champ("Téléphone (facultatif)", { type: "tel", name: "telephone", autocomplete: "tel", maxlength: "30" }),
+      el("label", {}, "Message (facultatif)", el("textarea", { name: "message", rows: "2", maxlength: "600", style: "border:1.5px solid var(--trait,#d5ddef);border-radius:8px;padding:9px 11px;font:inherit;font-weight:400;resize:vertical" })),
+      champ("Mot de passe (10 caractères minimum)", { type: "password", name: "motdepasse", required: true, minlength: "10", autocomplete: "new-password" }),
+      champ("Mot de passe, encore une fois", { type: "password", name: "confirmation", required: true, minlength: "10", autocomplete: "new-password" }),
+      // champ piège invisible : seul un robot le remplit
+      el("input", { name: "site", tabindex: "-1", autocomplete: "off", "aria-hidden": "true", style: "position:absolute;left:-9999px;width:1px;height:1px;opacity:0" }),
+      msg, bouton("Envoyer ma demande", "btn-plein"),
+      el("p", { class: "cx-petit" }, el("a", { href: "#", text: "← Retour à la connexion", onclick: e => { e.preventDefault(); v.remove(); ecranConnexion(suite); } })));
+    const v = ecran(form, "Demander un compte");
+    form.onsubmit = async e => {
+      e.preventDefault(); msg.className = "cx-msg"; msg.textContent = "";
+      if (form.motdepasse.value !== form.confirmation.value) { msg.className = "cx-msg err"; msg.textContent = "Les deux mots de passe sont différents."; return; }
+      occupe(form, true, "Envoi…");
+      const t = patience(msg);
+      try {
+        const r = await appel("demande", { nom: form.nom.value, societe: form.societe.value, email: form.email.value, telephone: form.telephone.value, message: form.message.value, motdepasse: form.motdepasse.value, site: form.site.value });
+        clearTimeout(t);
+        form.replaceChildren(el("p", { class: "cx-msg ok", text: r.message }),
+          el("p", { class: "cx-petit" }, el("a", { href: "#", text: "← Retour à la connexion", onclick: ev => { ev.preventDefault(); v.remove(); ecranConnexion(suite); } })));
+      } catch (err) { clearTimeout(t); msg.className = "cx-msg err"; msg.textContent = err.message === "Failed to fetch" ? "Serveur injoignable, réessayez dans un instant." : err.message; occupe(form, false); }
+    };
+  }
+
+  /* ---------- Réglages > Demandes de compte (administrateur Vigie) : validation une par une ---------- */
+  const dateCourte = x => new Date(x).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(" ", " à ");
+  function pastilleReglages(n) {
+    const o = document.querySelector('.onglet[data-vue="reglages"]');
+    if (!o) return;
+    let p = o.querySelector(".cx-pastille-dem");
+    if (!n) { if (p) p.remove(); return; }
+    if (!p) { p = el("span", { class: "pastille cx-pastille-dem", title: "Demandes de compte à valider" }); o.append(" ", p); }
+    p.textContent = n;
+  }
+  const msgDemandes = el("div", { role: "status" });
+  async function chargerDemandes(aMontrer) {
+    const zone = document.getElementById("encartDemandes");
+    if (!zone || !session || !session.compte || session.compte.role !== "admin") return;
+    let r;
+    try { r = await appel("demandes"); } catch (e) { return; }
+    zone.hidden = false;
+    pastilleReglages(r.demandes.length);
+    const msg = msgDemandes;
+    const afficher = (texte, cls, extra) => { msg.replaceChildren(...[el("p", { class: "cx-msg " + cls, text: texte }), extra].filter(Boolean)); };
+    const lignes = r.demandes.map(x => {
+      const memeNom = r.societes.find(y => y.nom.toLowerCase() === x.societe.toLowerCase());
+      const selSoc = el("select", { "aria-label": "Société de " + x.email },
+        memeNom ? null : el("option", { value: "nouvelle", text: "Nouvelle société : " + x.societe }),
+        r.societes.map(y => el("option", { value: y.id, text: y.nom + " (" + y.comptes + " compte" + (y.comptes > 1 ? "s" : "") + ")", selected: memeNom && y.id === memeNom.id })));
+      const roleParDefaut = () => { const y = r.societes.find(z => z.id === selSoc.value); return !y || !y.comptes ? "gerant" : "utilisateur"; };
+      const selRole = el("select", { "aria-label": "Rôle de " + x.email },
+        el("option", { value: "gerant", text: ROLES_LIB.gerant }), el("option", { value: "utilisateur", text: ROLES_LIB.utilisateur }));
+      selRole.value = roleParDefaut();
+      selSoc.onchange = () => { selRole.value = roleParDefaut(); };
+      const agir = async (b, chemin, corps, ok) => {
+        b.disabled = true;
+        try {
+          const res = await appel(chemin, corps);
+          afficher(ok + (res.prevenu ? " Un mail l'a prévenu(e)." : " Aucun mail n'est parti (envoi de mail non configuré) : prévenez-le(la) vous-même."), "ok", blocSauvegarde(res.sauvegarde));
+          await chargerDemandes();
+        } catch (e) { b.disabled = false; afficher(e.message, "err"); }
+      };
+      return el("div", { class: "cx-demande", "data-email": x.email },
+        el("div", {}, el("b", { text: x.nom }), " · ", el("span", { text: x.societe }), el("span", { class: "cx-petit", text: " · reçue le " + dateCourte(x.cree) }),
+          el("div", { class: "cx-petit" }, el("a", { href: "mailto:" + x.email, text: x.email }), x.telephone ? " · " + x.telephone : ""),
+          x.message ? el("div", { class: "cx-petit", style: "font-style:italic;white-space:pre-wrap", text: "« " + x.message + " »" }) : null),
+        el("div", { class: "cx-options" }, el("label", {}, "Société", selSoc), el("label", {}, "Rôle", selRole)),
+        el("div", { style: "display:flex;gap:8px;flex-wrap:wrap" },
+          el("button", { type: "button", class: "btn btn-plein", text: "✓ Valider", onclick: e => agir(e.currentTarget, "demande/valider", { id: x.id, societe: selSoc.value, role: selRole.value }, "Compte de " + x.email + " ouvert.") }),
+          el("button", { type: "button", class: "btn btn-rouge", text: "Refuser", onclick: e => { if (confirm("Refuser la demande de " + x.nom + " (" + x.email + ") ?")) agir(e.currentTarget, "demande/refuser", { id: x.id }, "Demande de " + x.email + " refusée."); } })));
+    });
+    zone.replaceChildren(
+      el("h2", { text: "Demandes de compte" + (r.demandes.length ? " (" + r.demandes.length + " en attente)" : "") }),
+      el("p", { class: "note-docs", text: "Les personnes qui cliquent « Demander un compte » sur l'écran de connexion apparaissent ici" + (r.mail ? " et vous recevez un mail pour chaque demande" : "") + ". Rien n'est ouvert tant que vous n'avez pas validé ; la personne se connecte ensuite avec le mot de passe qu'elle a choisi." }),
+      r.mail ? null : el("p", { class: "cx-msg info", text: "L'envoi de mail n'est pas configuré (BREVO_API_KEY et MAIL_EXPEDITEUR dans Render) : ni vous ni les demandeurs ne recevez de mail, regardez ici de temps en temps." }),
+      msg,
+      lignes.length ? el("div", { style: "display:grid;gap:10px;margin-top:8px" }, lignes) : el("p", { class: "cx-petit", text: "Aucune demande en attente." }));
+    if (aMontrer) {
+      const o = document.querySelector('.onglet[data-vue="reglages"]'); if (o) o.click();
+      setTimeout(() => zone.scrollIntoView({ block: "start", behavior: "smooth" }), 100);
+    }
+  }
+
   function ecranReinitialisation(suite, jeton) {
     const msg = el("p", { class: "cx-msg", role: "alert" });
     const form = el("form", { style: "display:grid;gap:12px" },
@@ -536,7 +631,9 @@ dialog.cx-dlg.cx-large{width:min(900px,calc(100% - 32px))}
     // démo : pas de copie dans le OneDrive (synchronisation entre appareils)
     if (!suiteLancee) { suiteLancee = true; suite(); if (window.Synchro && !enDemo()) window.Synchro.demarrer(session.compte.email); }
     if (session.compte.provisoire) changerMotDePasse(true);
+    chargerDemandes(voirDemandes); voirDemandes = false;
   }
+  let voirDemandes = false;
   function sessionPerdue() {
     if (document.querySelector(".cx-voile")) return;
     if (enDemo()) { effacerDemo().then(() => { session = null; majBandeauDemo(); ecranConnexion(() => location.reload(), "La démo est terminée : tout ce qu'elle contenait a été effacé de ce navigateur."); }); return; }
@@ -549,6 +646,8 @@ dialog.cx-dlg.cx-large{width:min(900px,calc(100% - 32px))}
     const m = /[#&]reinit=([\w.-]+)/.exec(location.hash);
     if (m) { history.replaceState(null, "", location.pathname + location.search); garder(null); return ecranReinitialisation(suite, m[1]); }
     // lien direct vers la démo : https://vigie-marches.onrender.com/#demo
+    // lien du mail « demande de compte » : https://vigie-marches.onrender.com/#demandes
+    if (/^#demandes\b/.test(location.hash)) { voirDemandes = true; history.replaceState(null, "", location.pathname + location.search); }
     const versDemo = /^#demo\b/.test(location.hash);
     if (versDemo) history.replaceState(null, "", location.pathname + location.search);
     if (session && session.compte && session.compte.role === "demo" && (!session.jeton || expire(session.jeton))) {
@@ -559,7 +658,7 @@ dialog.cx-dlg.cx-large{width:min(900px,calc(100% - 32px))}
     if (!session || !session.jeton || expire(session.jeton)) return ecranConnexion(suite);
     entrer(suite);
     // en arrière-plan : vérifie le compte et renouvelle le jeton des liens
-    const rafraichir = () => appel("moi").then(r => { session.lien = r.lien; session.compte = r.compte; garder(session); majBouton(); })
+    const rafraichir = () => appel("moi").then(r => { session.lien = r.lien; session.compte = r.compte; garder(session); majBouton(); chargerDemandes(); })
       .catch(e => { if (e.statut === 401) sessionPerdue(); });
     rafraichir(); setInterval(rafraichir, 6 * 3600e3);
   }

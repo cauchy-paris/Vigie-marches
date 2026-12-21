@@ -106,6 +106,16 @@ code{background:var(--bleu-clair);border-radius:4px;padding:0 4px;font-size:13.5
 <p class="astuce">Sans connexion Microsoft sur un appareil, ses données restent seulement dans son navigateur, comme avant.</p>
 </section>
 
+<section id="demandes">
+<h3>Demander un compte (sans attendre l'administrateur)</h3>
+<ol>
+<li>Sur l'écran de connexion, lien <b>Demander un compte</b> : nom, société, adresse mail, téléphone et message facultatifs, et le mot de passe choisi (10 caractères minimum).</li>
+<li>L'administrateur de Vigie reçoit un mail (si l'envoi de mail est configuré, voir la partie 5) avec un bouton qui ouvre <b>Réglages &gt; Demandes de compte</b>. Le nombre de demandes en attente s'affiche aussi sur l'onglet Réglages.</li>
+<li>Pour chaque demande, il choisit la société (nouvelle société au nom demandé, ou une société existante) et le rôle, puis <b>Valider</b> ou <b>Refuser</b>. Le demandeur reçoit un mail dans les deux cas et se connecte avec le mot de passe qu'il a choisi.</li>
+</ol>
+<p class="astuce">Rien n'est ouvert sans validation. Pour fermer le formulaire, ajoutez <code>VIGIE_INSCRIPTION=non</code> dans Render (service <code>vigie-marches-dce</code>, Environment).</p>
+</section>
+
 <section id="oubli">
 <h2>5. Mot de passe oublié</h2>
 <p>Sur l'écran de connexion, le lien <b>Mot de passe oublié ?</b> envoie à l'adresse saisie un mail avec un lien pour créer un nouveau mot de passe (valable 1 heure, une seule fois), si cette adresse a un compte. Pour que Vigie puisse envoyer ce mail, l'administrateur fait une fois :</p>

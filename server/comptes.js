@@ -28,6 +28,11 @@ const compteDemo = (e, x) => ({ e, n: "Visiteur (démo)", r: "demo", s: "demo:" 
 // société : { id, nom, places: nombre maximal de comptes (null = sans limite), actif: false = accès suspendu, c: date de création }
 const comptes = new Map();
 const societes = new Map();
+// demandes d'ouverture de compte (formulaire « Demander un compte ») en attente de validation par un administrateur Vigie :
+// { id, e: mail, n: nom, soc: nom de la société, tel, msg, h: mot de passe choisi (haché), c: date ISO }
+const demandes = new Map();
+const MAX_DEMANDES = 200;
+const inscriptionOuverte = () => !/^(non|0|false|off)$/i.test(String(process.env.VIGIE_INSCRIPTION || "").trim());
 const ROLES = new Set(["admin", "gerant", "utilisateur"]);
 let stock = null;
 const nouvelId = () => "soc_" + crypto.randomBytes(6).toString("hex");
@@ -54,6 +59,7 @@ const pret = (async () => {
       stock = await require("./stockage").ouvrir(preparer);
       for (const x of stock.societes) societes.set(x.id, x);
       for (const c of stock.comptes) comptes.set(c.e, c);
+      for (const x of stock.demandes || []) if (!comptes.has(x.e)) demandes.set(x.id, x);
       console.log("Comptes (" + (stock.mode === "base" ? "base Postgres" : "variable VIGIE_COMPTES") + ") : " + comptes.size + " compte(s), " + societes.size + " société(s)");
       return;
     } catch (e) {
@@ -146,7 +152,7 @@ setInterval(() => { const t = Date.now(); for (const [k, l] of echecs) if (!l.so
 // base Postgres : chaque changement y est écrit AVANT d'être pris en compte (rien n'est perdu au redémarrage)
 // sans base : fonctionnement d'origine, l'ensemble est réécrit dans la variable VIGIE_COMPTES de Render
 const enBase = () => stock && stock.mode === "base";
-const toutLeContenu = () => ({ v: 2, exporte: new Date().toISOString(), societes: [...societes.values()], comptes: [...comptes.values()] });
+const toutLeContenu = () => ({ v: 2, exporte: new Date().toISOString(), societes: [...societes.values()], comptes: [...comptes.values()], demandes: [...demandes.values()] });
 async function base(f) {
   try { return await f(); } catch (e) { console.log("Base de comptes : écriture impossible", e.message); const x = new Error("La base des comptes ne répond pas : rien n'a été changé. Réessayez dans une minute."); x.code = "BASE"; throw x; }
 }
@@ -156,6 +162,8 @@ function apresChangement() {
 async function enregistrerCompte(c) { await base(() => stock.ecrireCompte(c)); comptes.set(c.e, c); apresChangement(); }
 async function retirerCompte(c) { await base(() => stock.supprimerCompte(c.e)); comptes.delete(c.e); apresChangement(); }
 async function enregistrerSociete(x) { await base(() => stock.ecrireSociete(x)); societes.set(x.id, x); apresChangement(); }
+async function enregistrerDemande(x) { await base(() => stock.ecrireDemande(x)); demandes.set(x.id, x); apresChangement(); }
+async function retirerDemande(x) { await base(() => stock.supprimerDemande(x.id)); demandes.delete(x.id); apresChangement(); }
 async function retirerSociete(x) { await base(() => stock.supprimerSociete(x.id)); societes.delete(x.id); apresChangement(); }
 
 let minuterieDeploiement = null;
@@ -168,7 +176,7 @@ async function api(chemin, opts) {
 const sauvegardeAutomatique = () => enBase() || !!(process.env.RENDER_API_KEY && process.env.RENDER_SERVICE_ID);
 async function sauvegarder() {
   if (enBase()) return { auto: true, base: true };
-  const valeur = JSON.stringify({ v: 2, societes: [...societes.values()], comptes: [...comptes.values()] });
+  const valeur = JSON.stringify({ v: 2, societes: [...societes.values()], comptes: [...comptes.values()], ...(demandes.size ? { demandes: [...demandes.values()] } : {}) });
   if (!process.env.RENDER_API_KEY || !process.env.RENDER_SERVICE_ID) return { auto: false, valeur };
   try {
     await api("/env-vars/VIGIE_COMPTES", { method: "PUT", body: JSON.stringify({ value: valeur }) });
@@ -200,6 +208,42 @@ function lireSociete(c) {
 }
 const nomPris = (nom, sauf) => [...societes.values()].some(x => x.id !== sauf && x.nom.toLowerCase() === nom.toLowerCase());
 
+/* ---------- demandes de compte : mails ---------- */
+const publicDemande = x => ({ id: x.id, email: x.e, nom: x.n, societe: x.soc, telephone: x.tel, message: x.msg, cree: x.c });
+const esc = t => String(t).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+const gabarit = (corps) => `<div style="font:15px/1.5 Arial,sans-serif;color:#14203d;max-width:560px"><div style="background:#16337a;color:#fff;padding:14px 18px;border-bottom:4px solid #d22d39;font-weight:bold;font-size:18px">Vigie Marchés</div><div style="padding:18px">${corps}</div></div>`;
+const boutonMail = (lien, texte) => `<p><a href="${lien}" style="display:inline-block;background:#16337a;color:#fff;padding:11px 18px;border-radius:8px;text-decoration:none;font-weight:bold">${texte}</a></p>`;
+// mail à chaque administrateur Vigie : une demande attend sa validation (Réglages > Demandes de compte)
+function prevenirAdmins(x) {
+  if (!mailConfigure()) return;
+  const lien = SITE + "/#demandes", lignes = [["Nom", x.n], ["Société", x.soc], ["Adresse mail", x.e], ["Téléphone", x.tel], ["Message", x.msg]].filter(l => l[1]);
+  for (const a of [...comptes.values()].filter(c => c.r === "admin")) {
+    envoyerMail({
+      a: a.e, sujet: "Vigie Marchés : demande de compte de " + x.n + " (" + x.soc + ")",
+      texte: "Bonjour,\n\nUne demande d'ouverture de compte attend votre validation :\n" + lignes.map(l => "- " + l[0] + " : " + l[1]).join("\n") + "\n\nPour la valider ou la refuser : " + lien + " (Réglages > Demandes de compte).",
+      html: gabarit(`<p>Bonjour,</p><p>Une demande d'ouverture de compte attend votre validation :</p><table style="border-collapse:collapse;font-size:14px">${lignes.map(l => `<tr><td style="padding:3px 12px 3px 0;color:#5b6785">${l[0]}</td><td style="padding:3px 0;font-weight:bold">${esc(l[1])}</td></tr>`).join("")}</table>${boutonMail(lien, "Valider ou refuser la demande")}<p style="color:#5b6785;font-size:13px">Le lien ouvre Vigie, onglet Réglages, rubrique « Demandes de compte ». Rien n'est ouvert tant que vous n'avez pas validé.</p>`),
+    }).then(() => console.log(new Date().toISOString(), "Comptes : administrateur prévenu de la demande de", x.e))
+      .catch(e => console.log("Comptes : mail de demande impossible", e.message));
+  }
+}
+// mail au demandeur : compte ouvert, ou demande refusée ; renvoie true si le mail est parti
+async function prevenirDemandeur(x, ouvert) {
+  if (!mailConfigure()) return false;
+  const nom = " " + x.n;
+  try {
+    await envoyerMail(ouvert ? {
+      a: x.e, sujet: "Vigie Marchés : votre compte est ouvert",
+      texte: `Bonjour${nom},\n\nVotre compte Vigie Marchés est ouvert. Connectez-vous sur ${SITE} avec l'adresse ${x.e} et le mot de passe choisi lors de votre demande.`,
+      html: gabarit(`<p>Bonjour${esc(nom)},</p><p>Votre compte Vigie Marchés est ouvert. Connectez-vous avec l'adresse <b>${esc(x.e)}</b> et le mot de passe choisi lors de votre demande.</p>${boutonMail(SITE, "Ouvrir Vigie Marchés")}<p style="color:#5b6785;font-size:13px">Mot de passe oublié ? Utilisez le lien « Mot de passe oublié » de l'écran de connexion.</p>`),
+    } : {
+      a: x.e, sujet: "Vigie Marchés : votre demande de compte",
+      texte: `Bonjour${nom},\n\nVotre demande de compte Vigie Marchés n'a pas été retenue. Pour toute question, répondez à ce mail.`,
+      html: gabarit(`<p>Bonjour${esc(nom)},</p><p>Votre demande de compte Vigie Marchés n'a pas été retenue. Pour toute question, répondez à ce mail.</p>`),
+    });
+    return true;
+  } catch (e) { console.log("Comptes : mail au demandeur impossible", x.e, e.message); return false; }
+}
+
 /* ---------- routes /compte/... ---------- */
 async function routeCompte(req, res, u, outils) {
   const { json } = outils;
@@ -213,8 +257,8 @@ async function routeCompte(req, res, u, outils) {
 
 async function routes(req, res, u, { json, lireCorps, ip }) {
   const chemin = u.pathname.slice("/compte/".length);
-  if (chemin === "etat") return json(res, 200, { demo: demoOuverte() && comptes.size > 0, installe: comptes.size > 0, installable: !!process.env.VIGIE_CODE_INSTALLATION, oubli: mailConfigure(), sauvegardeAuto: sauvegardeAutomatique(), base: enBase() });
-  if (req.method !== "POST" && !["moi", "liste", "sauvegarde", "copies"].includes(chemin)) return json(res, 405, { message: "POST attendu" });
+  if (chemin === "etat") return json(res, 200, { inscription: inscriptionOuverte() && comptes.size > 0, demo: demoOuverte() && comptes.size > 0, installe: comptes.size > 0, installable: !!process.env.VIGIE_CODE_INSTALLATION, oubli: mailConfigure(), sauvegardeAuto: sauvegardeAutomatique(), base: enBase() });
+  if (req.method !== "POST" && !["moi", "liste", "sauvegarde", "copies", "demandes"].includes(chemin)) return json(res, 405, { message: "POST attendu" });
   let c = {};
   if (req.method === "POST") { try { c = JSON.parse(await lireCorps(req, 4000) || "{}"); } catch (e) { return json(res, 400, { message: "Demande illisible." }); } }
   const email = String(c.email || "").trim().toLowerCase();
@@ -251,6 +295,28 @@ async function routes(req, res, u, { json, lireCorps, ip }) {
     const c = compteDemo("demo-" + crypto.randomBytes(6).toString("hex") + DOMAINE_DEMO, Date.now() + DUREE_DEMO);
     console.log(new Date().toISOString(), "Comptes : démo ouverte");
     return json(res, 200, sessionDe(c));
+  }
+
+  // « Demander un compte » : la demande attend la validation d'un administrateur Vigie, prévenu par mail
+  if (chemin === "demande") {
+    if (!inscriptionOuverte() || !comptes.size) return json(res, 403, { message: "Les demandes de compte sont fermées pour le moment : contactez l'administrateur de Vigie." });
+    if (c.site) return json(res, 200, { message: "Demande envoyée." }); // champ piège invisible : rempli par un robot
+    if (bloque("demande:" + ip)) return json(res, 429, { message: "Trop de demandes depuis cette connexion : réessayez dans 15 minutes." });
+    const nom = String(c.nom || "").trim().slice(0, 80), soc = String(c.societe || "").trim().slice(0, 80);
+    if (!nom) return json(res, 400, { message: "Indiquez votre nom." });
+    if (!soc) return json(res, 400, { message: "Indiquez le nom de votre société." });
+    if (!mailValide(email)) return json(res, 400, { message: "Adresse mail invalide." });
+    if (String(c.motdepasse || "").length < MIN_MDP) return json(res, 400, { message: "Le mot de passe doit faire au moins " + MIN_MDP + " caractères." });
+    echec("demande:" + ip);
+    if (comptes.has(email)) return json(res, 409, { message: "Un compte existe déjà pour cette adresse : connectez-vous (ou « Mot de passe oublié »)." });
+    if ([...demandes.values()].some(x => x.e === email)) return json(res, 409, { message: "Une demande est déjà en attente pour cette adresse : vous recevrez un mail dès qu'elle sera validée." });
+    if (demandes.size >= MAX_DEMANDES) return json(res, 503, { message: "Trop de demandes en attente : réessayez plus tard." });
+    const x = { id: "dem_" + crypto.randomBytes(6).toString("hex"), e: email, n: nom, soc, tel: String(c.telephone || "").trim().slice(0, 30), msg: String(c.message || "").trim().slice(0, 600), h: hacher(c.motdepasse), c: new Date().toISOString() };
+    await enregistrerDemande(x);
+    await sauvegarder();
+    console.log(new Date().toISOString(), "Comptes : demande de compte de", email, "(" + soc + ")");
+    prevenirAdmins(x);
+    return json(res, 200, { message: "Demande envoyée. L'administrateur de Vigie va la valider : vous recevrez un mail dès que votre compte sera ouvert, puis vous vous connecterez avec l'adresse et le mot de passe choisis." });
   }
 
   // mot de passe oublié : lien envoyé par mail si l'adresse a un compte (même réponse dans tous les cas)
@@ -311,6 +377,40 @@ async function routes(req, res, u, { json, lireCorps, ip }) {
   // ----- administration : administrateur Vigie (toutes les sociétés) ou administrateur de sa société -----
   if (moi.r !== "admin" && moi.r !== "gerant") return json(res, 403, { message: "Réservé à l'administrateur." });
   const admin = moi.r === "admin";
+
+  if (chemin === "demandes" || chemin.startsWith("demande/")) {
+    if (!admin) return json(res, 403, { message: "Réservé à l'administrateur de Vigie." });
+    if (chemin === "demandes") return json(res, 200, { demandes: [...demandes.values()].sort((a, b) => a.c.localeCompare(b.c)).map(publicDemande), societes: [...societes.values()].sort((a, b) => a.nom.localeCompare(b.nom, "fr")).map(x => ({ ...publicSociete(x), comptes: membres(x.id).length })), mail: mailConfigure() });
+    const x = demandes.get(String(c.id || ""));
+    if (!x) return json(res, 404, { message: "Demande introuvable (déjà traitée ?)." });
+    if (chemin === "demande/valider") {
+      if (comptes.has(x.e)) { await retirerDemande(x); return json(res, 409, { message: "Un compte existe déjà pour " + x.e + " : demande retirée." }); }
+      if (comptes.size >= MAX_COMPTES()) return json(res, 400, { message: "Nombre maximal de comptes atteint." });
+      let soc;
+      if (!c.societe || c.societe === "nouvelle") {
+        const nomSoc = String(c.nomSociete || x.soc).trim().slice(0, 80);
+        if (!nomSoc) return json(res, 400, { message: "Nom de la société manquant." });
+        soc = [...societes.values()].find(y => y.nom.toLowerCase() === nomSoc.toLowerCase());
+        if (!soc) { soc = { id: nouvelId(), nom: nomSoc, places: null, actif: true, c: aujourdhui() }; await enregistrerSociete(soc); }
+      } else soc = societes.get(String(c.societe));
+      if (!soc) return json(res, 400, { message: "Société introuvable." });
+      if (placesPrises(soc)) return json(res, 409, { message: "Les " + soc.places + " comptes prévus pour « " + soc.nom + " » sont tous utilisés. Augmentez le nombre de comptes de la société." });
+      const role = ["gerant", "utilisateur"].includes(c.role) ? c.role : (membres(soc.id).length ? "utilisateur" : "gerant");
+      const compte = { e: x.e, n: x.n, r: role, s: soc.id, h: x.h, v: 1, c: aujourdhui() };
+      await enregistrerCompte(compte);
+      await retirerDemande(x);
+      console.log(new Date().toISOString(), "Comptes : demande de", x.e, "validée (" + role + ", " + soc.nom + ") par", moi.e);
+      const prevenu = await prevenirDemandeur(x, true);
+      return json(res, 200, { compte: publicCompte(compte), prevenu, sauvegarde: await sauvegarder() });
+    }
+    if (chemin === "demande/refuser") {
+      await retirerDemande(x);
+      console.log(new Date().toISOString(), "Comptes : demande de", x.e, "refusée par", moi.e);
+      const prevenu = c.prevenir === false ? false : await prevenirDemandeur(x, false);
+      return json(res, 200, { ok: true, prevenu, sauvegarde: await sauvegarder() });
+    }
+    return json(res, 404, { message: "Introuvable" });
+  }
 
   if (chemin === "liste") {
     const visibles = [...comptes.values()].filter(x => gere(moi, x) || x === moi).sort((a, b) => a.e.localeCompare(b.e));
