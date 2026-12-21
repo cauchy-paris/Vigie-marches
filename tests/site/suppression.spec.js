@@ -121,6 +121,8 @@ test("supprimer un marché depuis les rappels, avec son dossier", async ({ page,
   // T-2 : remise dans 3 jours, il apparaît dans les rappels
   const st = JSON.parse(JSON.stringify(STATUTS));
   st["T-2"].m.limite = new Date(Date.now() + 3 * 864e5).toISOString();
+  // les autres marchés hors de la fenêtre des rappels (J-7), quelle que soit la date du jour
+  st["T-1"].m.limite = st["T-3"].m.limite = new Date(Date.now() + 60 * 864e5).toISOString();
   await page.addInitScript(s => { if (!localStorage.getItem("vigie.statuts.v1")) localStorage.setItem("vigie.statuts.v1", JSON.stringify(s)); }, st);
   const noms = await preparer(page, { "T-2": false });
   const rappels = page.locator("#annRappels");
