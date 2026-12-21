@@ -11,13 +11,16 @@ let manuels=lire(CLE_MANUELS,{});
 function sauverManuels(){ if(!ecrire(CLE_MANUELS,manuels)) toast("Attention : ce navigateur bloque l'enregistrement local"); }
 function manuelsFiltres(){
   const mots=sansAccent($("#fMots").value.trim()).split(/\s+/).filter(Boolean), ach=sansAccent($("#fAcheteur").value.trim());
+  const liste=listeMots().map(sansAccent);
   const cibles=depsCibles(etat.regions,etat.deps);
   const auj=new Date(); auj.setHours(0,0,0,0);
   return Object.values(manuels).filter(m=>{
     if(etat.type&&m.types.length&&!m.types.includes(etat.type)) return false;
     if(cibles.length&&m.deps.length&&!m.deps.some(d=>cibles.includes(d))) return false;
     if(ach&&!sansAccent(m.acheteur).includes(ach)) return false;
-    if(mots.length){ const t=sansAccent([m.objet,m.description,m.acheteur,m.lieu,m.villeAcheteur,m.refAcheteur,(m.descripteurs||[]).join(" ")].join(" ")); if(!mots.every(w=>t.includes(w))) return false; }
+    const t=sansAccent([m.objet,m.description,m.acheteur,m.lieu,m.villeAcheteur,m.refAcheteur,(m.descripteurs||[]).join(" ")].join(" "));
+    if(mots.length&&!mots.every(w=>t.includes(w))) return false;
+    if(liste.length&&!liste.some(w=>t.includes(w))) return false;
     if($("#fEnCours").checked&&m.limite&&new Date(m.limite)<auj) return false;
     return true;
   }).sort((a,b)=>(a.limite||"9999").localeCompare(b.limite||"9999"));

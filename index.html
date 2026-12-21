@@ -6,7 +6,7 @@
 <title>Vigie Marchés</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="css/vigie.css?v=20261129a">
+<link rel="stylesheet" href="css/vigie.css?v=20261221a">
 </head>
 <body>
 <header class="bandeau">
@@ -37,6 +37,16 @@
       <label for="fMots">Mots-clés</label>
       <input type="search" id="fMots" placeholder="ex. réhabilitation école">
       <label class="coche"><input type="checkbox" id="fTexteComplet"> Chercher aussi dans le texte complet de l'annonce</label>
+    </div>
+
+    <div class="champ">
+      <label for="fListeMot">Liste de mots-clés</label>
+      <div class="liste-mots">
+        <input type="search" id="fListeMot" placeholder="ex. plomberie, chauffage, CVC" aria-describedby="aideListe">
+        <button type="button" class="btn-ajout-mot" id="btnAjoutMot">Ajouter</button>
+      </div>
+      <div class="puces" id="fListe"></div>
+      <span class="aide" id="aideListe">Élargit la recherche : un marché sort s'il contient au moins un de ces mots. Séparez-les par des virgules ou validez avec Entrée.</span>
     </div>
 
     <div class="champ">
@@ -283,14 +293,14 @@
 <script src="synchro.js?v=20261129b"></script>
 <script src="js/referentiels.js?v=20261128a"></script>
 <script src="js/avis-boamp.js?v=20261122h"></script>
-<script src="js/recherche.js?v=20261122h"></script>
+<script src="js/recherche.js?v=20261221a"></script>
 <script src="js/encarts.js?v=20261128a"></script>
 <script src="js/dossier-reponse.js?v=20261122h"></script>
 <script src="js/microsoft.js?v=20261122h"></script>
 <script src="js/dce.js?v=20261128a"></script>
 <script src="js/tableau-excel.js?v=20261122i"></script>
-<script src="js/ajout-lien.js?v=20261122h"></script>
-<script src="js/interface.js?v=20261129b"></script>
+<script src="js/ajout-lien.js?v=20261221a"></script>
+<script src="js/interface.js?v=20261221a"></script>
 <script src="js/drive.js?v=20261122h"></script>
 <script src="js/alertes-mail.js?v=20261122h"></script>
 <script src="js/rappels.js?v=20261129a"></script>
@@ -301,8 +311,8 @@
 <script src="js/suivi-offres.js?v=20261128a"></script>
 <script src="js/decp.js?v=20261128a"></script>
 <script src="js/equipe.js?v=20261129b"></script>
-<script src="js/plateformes.js?v=20261122h"></script>
+<script src="js/plateformes.js?v=20261221a"></script>
 <script src="js/suppression.js?v=20261129b"></script>
-<script src="js/demarrage.js?v=20261122i"></script>
+<script src="js/demarrage.js?v=20261221a"></script>
 </body>
 </html>

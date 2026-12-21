@@ -81,6 +81,18 @@ test("mots-clés et type appliqués aux résultats des plateformes ; case décoc
   expect(n).toBe(avant);
 });
 
+test("liste de mots-clés : demandée aux plateformes et appliquée à leurs résultats", async ({ page }) => {
+  const demandes = [];
+  await page.route(u => u.href.startsWith(SERVEUR + "/plateformes"), route => { demandes.push(new URL(route.request().url())); return route.fulfill({ json: REPONSE, headers: { "Access-Control-Allow-Origin": "*" } }); });
+  await page.addInitScript(() => localStorage.setItem("vigie.filtres.v1", JSON.stringify({ type: "", metiers: [], regions: [], deps: [], liste: ["parties communes", "gymnase"], mots: "", nature: "APPEL_OFFRE", enCours: true })));
+  await page.goto("/index.html");
+  const bloc = page.locator("#blocPlateformes");
+  // PLACE a cherché ces mots elle-même ; AWS est vérifié dans Vigie (« parties communes » oui, l'école non)
+  await expect(bloc.locator(".carte")).toHaveCount(3);
+  await expect(bloc.locator('.carte[data-id^="AWS"]')).toHaveCount(1);
+  expect(demandes[demandes.length - 1].searchParams.get("termes")).toBe("parties communes|gymnase");
+});
+
 test("serveur injoignable : message clair, la liste BOAMP reste affichée", async ({ page }) => {
   await page.goto("/index.html");
   await expect(page.locator("#liste .carte").first()).toBeVisible();

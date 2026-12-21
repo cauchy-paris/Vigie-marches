@@ -77,6 +77,11 @@ input[type=text]:focus,input[type=search]:focus,select:focus{border-color:var(--
 .multi-groupe{position:sticky;top:0;background:var(--blanc);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--rouge);padding:8px 6px 4px;border-bottom:1px solid var(--trait)}
 .puces{display:flex;flex-wrap:wrap;gap:5px}
 .puce{display:inline-flex;align-items:center;gap:4px;background:var(--bleu-clair);color:var(--bleu-fonce);border-radius:999px;padding:2px 4px 2px 9px;font-size:12px;font-weight:500}
+.liste-mots{display:flex;gap:6px}
+.liste-mots input{flex:1;min-width:0}
+.btn-ajout-mot{border:1.5px solid var(--bleu);background:var(--bleu);color:var(--blanc);border-radius:8px;padding:0 12px;font-weight:600;cursor:pointer}
+.btn-ajout-mot:hover{background:var(--bleu-fonce)}
+#fListe:empty{display:none}
 .puce button{border:0;background:transparent;cursor:pointer;color:var(--bleu);font-weight:700;padding:0 4px;line-height:1}
 
 .actions-filtres{display:flex;gap:8px}
@@ -414,3 +419,4 @@ select.attribuer{border:1.5px solid var(--trait);border-radius:8px;padding:6px 8
 #btnOd.ok::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--vert)}
 .ajout-barre .btn-rouge{white-space:nowrap}
 #vue-reglages .encadre h2{margin-top:0}
+.puce-vider{border:0;background:none;color:var(--rouge);font-size:12px;font-weight:600;cursor:pointer;padding:2px 4px;text-decoration:underline}
