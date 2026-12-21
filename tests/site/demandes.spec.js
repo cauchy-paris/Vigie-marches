@@ -99,3 +99,15 @@ test("un visiteur demande un compte, l'administrateur le valide dans Réglages, 
   await expect(page.locator("#encartDemandes")).toBeHidden(); // réservé à l'administrateur Vigie
   expect(erreurs).toEqual([]);
 });
+
+test("une demande arrivée pendant que Vigie est ouvert apparaît en ouvrant l'onglet Réglages", async ({ page }) => {
+  await preparer(page);
+  await seConnecter(page, "farid@exemple.fr", "motdepasse-farid");
+  await page.click(".onglet[data-vue=reglages]");
+  await expect(page.locator("#encartDemandes")).toContainText("Aucune demande en attente");
+  const r = await serveur.appel("/compte/demande", { corps: { nom: "Léa", societe: "Elec Plus", email: "lea@elec-plus.fr", motdepasse: "motdepasse-lea" } });
+  expect(r.statut).toBe(200);
+  await page.click(".onglet[data-vue=recherche]");
+  await page.click(".onglet[data-vue=reglages]");
+  await expect(page.locator("#encartDemandes .cx-demande[data-email='lea@elec-plus.fr']")).toBeVisible();
+});
