@@ -539,6 +539,43 @@ dialog.cx-dlg.cx-large{width:min(900px,calc(100% - 32px))}
     const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(objet, null, 1)], { type: "application/json" })), download: nom });
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
+  /* ---------- espace d'une société (administrateur Vigie, SAV) : ses comptes, ses réglages communs, des notes de suivi ---------- */
+  async function espaceSociete(id, apres) {
+    const msg = el("div", { role: "status" }), corps = el("div", { style: "display:grid;gap:10px" }, el("p", { class: "cx-petit", text: "Chargement…" }));
+    const d = fenetre("Espace de la société", [corps, msg]);
+    d.classList.add("cx-large");
+    const dire = (texte, cls) => msg.replaceChildren(el("p", { class: "cx-msg " + cls, text: texte }));
+    async function charger() {
+      let r;
+      try { r = await appel("societe/espace?id=" + encodeURIComponent(id)); } catch (e) { corps.replaceChildren(el("p", { class: "cx-msg err", text: e.message })); return; }
+      const x = r.societe;
+      d.querySelector(".cx-tete h1").textContent = "Espace de « " + x.nom + " »";
+      const notes = el("textarea", { rows: "4", maxlength: "4000", style: "width:100%;box-sizing:border-box;border:1.5px solid var(--trait,#d5ddef);border-radius:8px;padding:9px 11px;font:inherit", placeholder: "Contrat, contacts, demandes de modification, incidents…" });
+      notes.value = x.notes || "";
+      corps.replaceChildren(
+        el("p", { class: "cx-petit", text: "Tout ce qui est ici appartient à cette société seule : ses comptes, ses réglages communs (drive, tableau Excel, profil, alertes mail) et son travail d'équipe sont rangés à part sur le serveur. " + (x.actif ? "Accès ouvert" : "Accès suspendu") + ", créée le " + new Date(x.cree + "T12:00:00").toLocaleDateString("fr-FR") + "." }),
+        sousTitre("Comptes (" + r.comptes.length + (x.places != null ? " sur " + x.places : "") + ")"),
+        el("table", { class: "cx-table" }, el("tbody", {}, r.comptes.length ? r.comptes.map(c => el("tr", {},
+          el("td", { text: c.nom + (c.provisoire ? " (provisoire)" : "") }), el("td", { class: "cx-mail", text: c.email }), el("td", { text: ROLES_LIB[c.role] || c.role })))
+          : el("tr", {}, el("td", { class: "cx-petit", text: "Aucun compte." })))),
+        sousTitre("Réglages communs"),
+        el("table", { class: "cx-table" }, el("tbody", {}, CLES_SOC.map(k => {
+          const v = r.reglages[k];
+          return el("tr", {}, el("td", { text: LIB_SOC[k] }), el("td", { text: v ? resumeReglage(k, v.v) : "pas encore réglé" }),
+            el("td", { class: "cx-petit", text: v ? (v.nom || v.par) + ", " + dateCourte(v.t) : "" }),
+            el("td", {}, v ? el("button", { type: "button", class: "btn btn-rouge", text: "Effacer", title: "Le collaborateur concerné le réglera de nouveau", onclick: async () => {
+              if (!confirm("Effacer le réglage « " + LIB_SOC[k] + " » de « " + x.nom + " » ? Son administrateur devra le refaire.")) return;
+              try { const res = await appel("societe/reglages", { id, cles: { [k]: null } }); await charger(); dire("Réglage effacé.", "ok"); const b = blocSauvegarde(res.sauvegarde); if (b) msg.append(b); } catch (e) { dire(e.message, "err"); }
+            } }) : null));
+        }))),
+        sousTitre("Notes de suivi (visibles par vous seul)"), notes,
+        el("div", {}, el("button", { type: "button", class: "btn btn-plein", text: "Enregistrer les notes", onclick: async () => {
+          try { const res = await appel("societe/modifier", { id, notes: notes.value }); dire("Notes enregistrées.", "ok"); const b = blocSauvegarde(res.sauvegarde); if (b) msg.append(b); } catch (e) { dire(e.message, "err"); }
+        } })));
+    }
+    d.addEventListener("close", () => { if (apres) apres(); });
+    await charger();
+  }
   async function gererComptes() {
     const msg = el("div", { role: "status" });
     const zoneSocietes = el("div"), zoneComptes = el("div"), zoneSauvegarde = el("div"), entete = el("p", { class: "cx-petit" });
@@ -575,6 +612,7 @@ dialog.cx-dlg.cx-large{width:min(900px,calc(100% - 32px))}
               el("td", { text: x.comptes + (x.places != null ? " / " + x.places : "") }),
               el("td", { text: x.actif ? "Ouvert" : "Suspendu" }),
               el("td", {},
+                el("button", { type: "button", class: "btn btn-plein", text: "Espace", title: "Comptes, réglages communs et notes de suivi de cette société", onclick: () => espaceSociete(x.id, charger) }), " ",
                 el("button", { type: "button", class: "btn", text: "Renommer", onclick: () => { const n = prompt("Nouveau nom de la société :", x.nom); if (n && n.trim() && n.trim() !== x.nom) agir(() => appel("societe/modifier", { id: x.id, nom: n.trim() }), "Société renommée."); } }), " ",
                 el("button", { type: "button", class: "btn", text: "Nombre de comptes", onclick: () => { const n = prompt("Nombre de comptes prévus pour « " + x.nom + " » (vide = sans limite) :", x.places == null ? "" : x.places); if (n !== null) agir(() => appel("societe/modifier", { id: x.id, places: n.trim() }), "Nombre de comptes enregistré."); } }), " ",
                 x.id === r.moi.societe ? null : el("button", { type: "button", class: "btn" + (x.actif ? " btn-rouge" : ""), text: x.actif ? "Suspendre" : "Réactiver", onclick: () => { if (x.actif && !confirm("Suspendre l'accès de « " + x.nom + " » ? Ses comptes ne pourront plus se connecter jusqu'à la réactivation.")) return; agir(() => appel("societe/modifier", { id: x.id, actif: !x.actif }), x.actif ? "Accès suspendu." : "Accès réactivé."); } }), " ",

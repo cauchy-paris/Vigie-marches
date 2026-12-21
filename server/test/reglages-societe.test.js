@@ -60,11 +60,34 @@ for (const mode of ["variable", "base"]) test("réglages communs de la société
     assert.ok(!("vigie.profil.v1" in r.json.reglages));
   });
 
+  await t.test("espace d'une société pour l'administrateur Vigie (SAV) : comptes, réglages, notes", async () => {
+    let r = await s.appel("/compte/societe/espace?id=" + autre.id, { jeton: A });
+    assert.equal(r.statut, 200, r.texte);
+    assert.equal(r.json.societe.nom, "Autre");
+    assert.deepEqual(r.json.comptes.map(x => x.email), ["x@autre.fr"]);
+    assert.deepEqual(r.json.reglages, {});
+    // réglage posé pour la société cliente, sans toucher celle de Cauchy
+    r = await s.appel("/compte/societe/reglages", { jeton: A, corps: { id: autre.id, cles: { "vigie.profil.v1": "{\"deps\":[\"69\"]}" } } });
+    assert.equal(r.statut, 200, r.texte);
+    assert.equal((await s.appel("/compte/reglages", { jeton: X })).json.reglages["vigie.profil.v1"].v, "{\"deps\":[\"69\"]}");
+    assert.ok(!("vigie.profil.v1" in (await s.appel("/compte/reglages", { jeton: C })).json.reglages));
+    r = await s.appel("/compte/societe/modifier", { jeton: A, corps: { id: autre.id, notes: "Client depuis le 21/12. Demande : export PDF." } });
+    assert.equal(r.statut, 200, r.texte);
+    assert.equal((await s.appel("/compte/societe/espace?id=" + autre.id, { jeton: A })).json.societe.notes, "Client depuis le 21/12. Demande : export PDF.");
+    // l'administrateur d'une société n'a pas accès aux espaces
+    assert.equal((await s.appel("/compte/societe/espace?id=" + autre.id, { jeton: X })).statut, 403);
+    assert.equal((await s.appel("/compte/societe/reglages", { jeton: X, corps: { id: autre.id, cles: {} } })).statut, 403);
+    // ni les collaborateurs aux notes
+    assert.ok(!JSON.stringify((await s.appel("/compte/reglages", { jeton: X })).json).includes("export PDF"));
+  });
+
   if (mode === "base") await t.test("gardés au redémarrage", async () => {
     await s.arreter();
     s = await demarrerServeur(env);
     const r = await s.appel("/compte/reglages", { jeton: C });
     assert.equal(r.json.reglages["vigie.onedrive.v1"].v, OD);
+    const e = await s.appel("/compte/societe/espace?id=" + autre.id, { jeton: A });
+    assert.match(e.json.societe.notes, /export PDF/);
   });
 });
 
