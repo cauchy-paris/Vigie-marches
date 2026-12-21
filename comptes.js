@@ -249,7 +249,7 @@ dialog.cx-dlg.cx-large{width:min(900px,calc(100% - 32px))}
       champ("Mot de passe (10 caractères minimum)", { type: "password", name: "motdepasse", required: true, minlength: "10", autocomplete: "new-password" }),
       champ("Mot de passe, encore une fois", { type: "password", name: "confirmation", required: true, minlength: "10", autocomplete: "new-password" }),
       // champ piège invisible : seul un robot le remplit
-      el("input", { name: "site", tabindex: "-1", autocomplete: "off", "aria-hidden": "true", style: "position:absolute;left:-9999px;width:1px;height:1px;opacity:0" }),
+      el("input", { name: "vg_piege", tabindex: "-1", autocomplete: "off", "aria-hidden": "true", style: "position:absolute;left:-9999px;width:1px;height:1px;opacity:0" }),
       msg, bouton("Envoyer ma demande", "btn-plein"),
       el("p", { class: "cx-petit" }, el("a", { href: "#", text: "← Retour à la connexion", onclick: e => { e.preventDefault(); v.remove(); ecranConnexion(suite); } })));
     const v = ecran(form, "Demander un compte");
@@ -259,7 +259,7 @@ dialog.cx-dlg.cx-large{width:min(900px,calc(100% - 32px))}
       occupe(form, true, "Envoi…");
       const t = patience(msg);
       try {
-        const r = await appel("demande", { nom: form.nom.value, societe: form.societe.value, email: form.email.value, telephone: form.telephone.value, message: form.message.value, motdepasse: form.motdepasse.value, site: form.site.value });
+        const r = await appel("demande", { nom: form.nom.value, societe: form.societe.value, email: form.email.value, telephone: form.telephone.value, message: form.message.value, motdepasse: form.motdepasse.value, site: form.vg_piege.value });
         clearTimeout(t);
         form.replaceChildren(el("p", { class: "cx-msg ok", text: r.message }),
           el("p", { class: "cx-petit" }, el("a", { href: "#", text: "← Retour à la connexion", onclick: ev => { ev.preventDefault(); v.remove(); ecranConnexion(suite); } })));
@@ -759,6 +759,10 @@ dialog.cx-dlg.cx-large{width:min(900px,calc(100% - 32px))}
     }
     if (session.compte.provisoire) changerMotDePasse(true);
     chargerDemandes(voirDemandes); voirDemandes = false;
+    // demandes et réglages communs relus à chaque ouverture de l'onglet Réglages (une demande peut arriver Vigie ouvert)
+    const ongletReglages = document.querySelector('.onglet[data-vue="reglages"]');
+    if (ongletReglages && !ongletReglages.dataset.cxDemandes) { ongletReglages.dataset.cxDemandes = "1"; ongletReglages.addEventListener("click", () => { chargerDemandes(); }); }
+    setInterval(() => { if (document.visibilityState === "visible") chargerDemandes(); }, 5 * 60e3);
   }
   let voirDemandes = false;
   function sessionPerdue() {
