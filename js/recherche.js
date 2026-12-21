@@ -3,7 +3,10 @@
 /* ====================================================================
    Construction de la requête ODSQL
    ==================================================================== */
-const etat = { type:"", metiers:[], regions:[], deps:[], page:0 };
+const etat = { type:"", metiers:[], regions:[], deps:[], liste:[], page:0 };
+// liste de mots-clés : un marché sort s'il contient au moins un de ces mots
+function listeMots(){ return etat.liste.map(x=>String(x).trim()).filter(Boolean); }
+function decouperMots(txt){ return String(txt||"").split(/[,;\n]+/).map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean); }
 function q(s){ return '"'+String(s).replace(/\\/g,"\\\\").replace(/"/g,'\\"')+'"'; }
 function dateIso(d){ return d.toISOString().slice(0,10); }
 function construireWhere(){
@@ -25,6 +28,11 @@ function construireWhere(){
   if(mots){
     if($("#fTexteComplet").checked) w.push("search("+q(mots)+")");
     else w.push("(search(objet,"+q(mots)+") OR search(descripteur_libelle,"+q(mots)+"))");
+  }
+  const liste=listeMots();
+  if(liste.length){
+    const conds=liste.map(k=>$("#fTexteComplet").checked?"search("+q(k)+")":"search(objet,"+q(k)+") OR search(descripteur_libelle,"+q(k)+")");
+    w.push("("+conds.join(" OR ")+")");
   }
   if($("#fEnCours").checked) w.push("datelimitereponse>=date'"+dateIso(new Date())+"'");
   const pub=$("#fPublie").value;

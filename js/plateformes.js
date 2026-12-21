@@ -39,7 +39,9 @@ function pfVersMarche(x,source,nom){
 // mêmes filtres que la recherche BOAMP, appliqués dans le navigateur
 function pfFiltrer(items,parTermes){
   const mots=sansAccent($("#fMots").value.trim()).split(/\s+/).filter(Boolean), ach=sansAccent($("#fAcheteur").value.trim());
-  const termes=pfTermes().map(sansAccent);
+  const termes=pfTermes().map(sansAccent), liste=listeMots().map(sansAccent);
+  // ce que les plateformes ont cherché elles-mêmes (texte complet) : la liste si elle existe, sinon les métiers
+  const parListe=!mots.length&&liste.length>0;
   const cibles=depsCibles(etat.regions,etat.deps);
   const auj=new Date(); auj.setHours(0,0,0,0);
   const pub=$("#fPublie").value, depuis=pub?Date.now()-Number(pub)*86400000:0;
@@ -49,8 +51,9 @@ function pfFiltrer(items,parTermes){
     if(ach&&!sansAccent(m.acheteur).includes(ach)) return false;
     const t=sansAccent([m.objet,m.description,m.acheteur,m.refAcheteur,m.lieu].join(" "));
     if(mots.length&&!mots.every(w=>t.includes(w))) return false;
-    // métiers : déjà demandés à PLACE et Maximilien (recherche par ces mots) ; vérifiés ici pour AWS
-    if(termes.length&&!parTermes(m)&&!termes.some(w=>t.includes(w))) return false;
+    // liste ou métiers : déjà demandés à PLACE et Maximilien (recherche par ces mots) ; vérifiés ici pour AWS
+    if(liste.length&&!(parListe&&parTermes(m))&&!liste.some(w=>t.includes(w))) return false;
+    if(termes.length&&!(!parListe&&parTermes(m))&&!termes.some(w=>t.includes(w))) return false;
     if($("#fEnCours").checked&&m.limite&&new Date(m.limite)<auj) return false;
     if(depuis&&m.parution&&new Date(m.parution).getTime()<depuis) return false;
     return true;
@@ -99,7 +102,7 @@ function lancerPlateformes(itemsBoamp){
 }
 async function chargerPlateformes(seq,itemsBoamp){
   const bloc=$("#blocPlateformes");
-  const mots=$("#fMots").value.trim(), termes=pfTermes();
+  const mots=$("#fMots").value.trim(), liste=listeMots(), termes=liste.length&&!mots?liste:pfTermes();
   const params=new URLSearchParams({sources:"place,maximilien,aws",mots,termes:termes.join("|"),type:etat.type||"",deps:depsCibles(etat.regions,etat.deps).join(",")});
   let corps;
   try{

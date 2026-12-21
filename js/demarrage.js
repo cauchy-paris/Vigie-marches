@@ -17,8 +17,11 @@ function init(){
   msDeps=multiSelecteur($("#fDeps"),DEPS.map(([c,n])=>[c,c+" · "+n]),etat.deps,"Toute la France",relancerBientot);
   document.querySelectorAll("#fType button").forEach(b=>b.onclick=()=>{ etat.type=b.dataset.v; majSegments(); msMetiers.rafraichir(); rechercher(0); });
   ["#fNature","#fPublie","#fEnCours","#fTexteComplet","#fTri","#fPlateformes"].forEach(s=>$(s).addEventListener("change",()=>rechercher(0)));
-  $("#formFiltres").addEventListener("submit",e=>{ e.preventDefault(); rechercher(0); });
-  $("#btnRaz").onclick=()=>{ etat.type=""; etat.metiers.length=0; etat.deps.length=0; etat.regions.length=0; $("#formFiltres").reset(); majSegments(); msMetiers.rafraichir(); msDeps.rafraichir(); msRegions.rafraichir(); rechercher(0); };
+  $("#formFiltres").addEventListener("submit",e=>{ e.preventDefault(); ajouterMotsListe(); rechercher(0); });
+  afficherListeMots();
+  $("#btnAjoutMot").onclick=()=>{ if(ajouterMotsListe()) rechercher(0); $("#fListeMot").focus(); };
+  $("#fListeMot").addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.value.trim()){ e.preventDefault(); if(ajouterMotsListe()) rechercher(0); } });
+  $("#btnRaz").onclick=()=>{ etat.type=""; etat.metiers.length=0; etat.deps.length=0; etat.regions.length=0; etat.liste.length=0; afficherListeMots(); $("#formFiltres").reset(); majSegments(); msMetiers.rafraichir(); msDeps.rafraichir(); msRegions.rafraichir(); rechercher(0); };
   document.querySelectorAll(".onglet").forEach(b=>b.onclick=()=>changerVue(b.dataset.vue));
   $("#btnExport").onclick=()=>{
     const blob=new Blob([JSON.stringify({version:1,exporte:new Date().toISOString(),statuts,manuels,rectif,resultats,profil:lire(CLE_PROFIL,null)},null,2)],{type:"application/json"});

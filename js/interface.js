@@ -134,13 +134,36 @@ function multiSelecteur(cont,options,choix,placeholder,surChange){
 
 /* ---------- Filtres : sauvegarde / restauration ---------- */
 function sauverFiltres(){
-  ecrire(CLE_FILTRES,{type:etat.type,metiers:etat.metiers,regions:etat.regions,deps:etat.deps,mots:$("#fMots").value,complet:$("#fTexteComplet").checked,acheteur:$("#fAcheteur").value,nature:$("#fNature").value,publie:$("#fPublie").value,enCours:$("#fEnCours").checked,plateformes:$("#fPlateformes")?$("#fPlateformes").checked:true,tri:$("#fTri").value});
+  ecrire(CLE_FILTRES,{type:etat.type,metiers:etat.metiers,regions:etat.regions,deps:etat.deps,liste:etat.liste,mots:$("#fMots").value,complet:$("#fTexteComplet").checked,acheteur:$("#fAcheteur").value,nature:$("#fNature").value,publie:$("#fPublie").value,enCours:$("#fEnCours").checked,plateformes:$("#fPlateformes")?$("#fPlateformes").checked:true,tri:$("#fTri").value});
 }
 function restaurerFiltres(){
   const f=lire(CLE_FILTRES,null); if(!f) return;
-  etat.type=f.type||""; etat.metiers.splice(0,etat.metiers.length,...(f.metiers||[])); etat.deps.splice(0,etat.deps.length,...(f.deps||[])); etat.regions.splice(0,etat.regions.length,...(f.regions||[]));
+  etat.type=f.type||""; etat.metiers.splice(0,etat.metiers.length,...(f.metiers||[])); etat.deps.splice(0,etat.deps.length,...(f.deps||[])); etat.regions.splice(0,etat.regions.length,...(f.regions||[])); etat.liste.splice(0,etat.liste.length,...(Array.isArray(f.liste)?f.liste:[]));
   $("#fMots").value=f.mots||""; $("#fTexteComplet").checked=!!f.complet; $("#fAcheteur").value=f.acheteur||"";
   $("#fNature").value=f.nature??"APPEL_OFFRE"; $("#fPublie").value=f.publie||""; $("#fEnCours").checked=f.enCours!==false; if($("#fPlateformes")) $("#fPlateformes").checked=f.plateformes!==false; $("#fTri").value=f.tri||"datelimitereponse asc";
+}
+/* ---------- Liste de mots-clés (au moins un) ---------- */
+function afficherListeMots(){
+  const c=$("#fListe"); if(!c) return; c.innerHTML="";
+  etat.liste.forEach((k,i)=>{
+    const x=el("button",{type:"button","aria-label":"Retirer "+k,text:"×"});
+    x.onclick=()=>{ etat.liste.splice(i,1); afficherListeMots(); rechercher(0); };
+    c.append(el("span",{class:"puce"},k,x));
+  });
+  if(etat.liste.length>1){
+    const v=el("button",{type:"button",class:"puce-vider",text:"Vider la liste"});
+    v.onclick=()=>{ etat.liste.length=0; afficherListeMots(); rechercher(0); };
+    c.append(v);
+  }
+}
+// ajoute les mots tapés (séparés par des virgules) ; renvoie vrai si la liste a changé
+function ajouterMotsListe(){
+  const champ=$("#fListeMot"), vus=new Set(etat.liste.map(k=>sansAccent(k)));
+  let ajout=false;
+  decouperMots(champ.value).forEach(k=>{ const n=sansAccent(k); if(!vus.has(n)){ vus.add(n); etat.liste.push(k.slice(0,80)); ajout=true; } });
+  champ.value="";
+  if(ajout) afficherListeMots();
+  return ajout;
 }
 function majSegments(){ document.querySelectorAll("#fType button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===etat.type))); }
 

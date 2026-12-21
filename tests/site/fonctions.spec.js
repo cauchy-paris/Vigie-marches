@@ -57,6 +57,40 @@ test("requête envoyée au BOAMP selon les filtres", async ({ page }) => {
   expect(where).toMatch(/datelimitereponse>=date'\d{4}-\d{2}-\d{2}'/);
 });
 
+test("liste de mots-clés : au moins un des mots, en plus des autres filtres", async ({ page }) => {
+  const r = await page.evaluate(() => {
+    etat.type = ""; etat.deps.length = 0; etat.regions.length = 0; etat.metiers.length = 0;
+    $("#fAcheteur").value = ""; $("#fMots").value = "école"; $("#fPublie").value = ""; $("#fEnCours").checked = false;
+    etat.liste.splice(0, 99, "plomberie", "chauffage CVC");
+    $("#fTexteComplet").checked = false; const court = construireWhere();
+    $("#fTexteComplet").checked = true; const complet = construireWhere();
+    return { court, complet, decoupe: decouperMots(" peinture ; sols souples,\n , VRD ") };
+  });
+  expect(r.court).toContain('(search(objet,"école") OR search(descripteur_libelle,"école"))');
+  expect(r.court).toContain('(search(objet,"plomberie") OR search(descripteur_libelle,"plomberie") OR search(objet,"chauffage CVC") OR search(descripteur_libelle,"chauffage CVC"))');
+  expect(r.complet).toContain('(search("plomberie") OR search("chauffage CVC"))');
+  expect(r.decoupe).toEqual(["peinture", "sols souples", "VRD"]);
+});
+
+test("liste de mots-clés : ajout par virgules ou Entrée, sans doublon, gardée et retirée", async ({ page }) => {
+  await page.locator("#fListeMot").fill("plomberie, Chauffage");
+  await page.locator("#btnAjoutMot").click();
+  await page.locator("#fListeMot").fill("chauffage");
+  await page.locator("#fListeMot").press("Enter");
+  await page.locator("#fListeMot").fill("électricité");
+  await page.locator("#fListeMot").press("Enter");
+  const puces = page.locator("#fListe .puce");
+  await expect(puces).toHaveCount(3);
+  await expect(page.locator("#fListeMot")).toHaveValue("");
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("vigie.filtres.v1")).liste)).toEqual(["plomberie", "Chauffage", "électricité"]);
+  await page.getByRole("button", { name: "Retirer Chauffage" }).click();
+  await expect(puces).toHaveCount(2);
+  await page.reload();
+  await expect(page.locator("#fListe .puce")).toHaveCount(2);
+  await page.getByRole("button", { name: "Vider la liste" }).click();
+  await expect(page.locator("#fListe .puce")).toHaveCount(0);
+});
+
 test("une région donne tous ses départements", async ({ page }) => {
   const deps = await page.evaluate(() => depsCibles([REGIONS.find(r => /le-de-France/.test(r[1]))[0]], []));
   expect(deps.sort()).toEqual(["75", "77", "78", "91", "92", "93", "94", "95"]);
