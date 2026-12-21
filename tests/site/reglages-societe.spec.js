@@ -100,3 +100,34 @@ test("l'administrateur Vigie ouvre l'espace d'une société : comptes, réglages
   await expect(page.locator("dialog.cx-dlg:has-text('Espace de « Cauchy »') textarea")).toHaveValue("Contrat annuel, contact : Farid.");
   expect(erreurs).toEqual([]);
 });
+
+test("un compte déplacé dans une autre société perd les réglages de l'ancienne et ne les lui transmet pas", async ({ page }) => {
+  const erreurs = []; page.on("pageerror", e => erreurs.push(e.message));
+  await preparer(page);
+  const A = (await serveur.appel("/compte/connexion", { corps: { email: "farid@exemple.fr", motdepasse: "motdepasse-farid" } })).json.jeton;
+  // le drive de Cauchy est réglé
+  await serveur.appel("/compte/reglages", { jeton: A, corps: { cles: { "vigie.onedrive.v1": JSON.stringify(OD) } } });
+  await serveur.appel("/compte/creer", { jeton: A, corps: { nom: "Commercial 4G", email: "commercial@4g.fr", role: "utilisateur" } }).then(async r => {
+    // mot de passe provisoire : on le remplace pour se connecter simplement
+    const j = (await serveur.appel("/compte/connexion", { corps: { email: "commercial@4g.fr", motdepasse: r.json.motdepasse } })).json.jeton;
+    await serveur.appel("/compte/motdepasse", { jeton: j, corps: { ancien: r.json.motdepasse, nouveau: "motdepasse-4g-ok" } });
+  });
+  await page.goto("/index.html");
+  await page.fill(".cx-voile input[name=email]", "commercial@4g.fr");
+  await page.fill(".cx-voile input[name=motdepasse]", "motdepasse-4g-ok");
+  await page.click(".cx-voile button[type=submit]");
+  await expect(page.locator(".cx-voile")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("vigie.onedrive.v1") || "{}").nom)).toBe("01_Appel d'offres");
+
+  // l'administrateur Vigie crée la société 4G et y déplace le compte comme administrateur de la société
+  const soc = (await serveur.appel("/compte/societe/creer", { jeton: A, corps: { nom: "4G Ingénierie" } })).json.societe;
+  expect((await serveur.appel("/compte/modifier", { jeton: A, corps: { email: "commercial@4g.fr", societe: soc.id, role: "gerant" } })).statut).toBe(200);
+
+  await page.reload();
+  await expect(page.locator("#encartSociete")).toContainText("Réglages communs de la société « 4G Ingénierie »");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("vigie.onedrive.v1"))).toBeNull();
+  await page.waitForTimeout(4000); // laisse passer un éventuel envoi au serveur
+  const r = await serveur.appel("/compte/societe/espace?id=" + soc.id, { jeton: A });
+  expect(r.json.reglages).toEqual({});
+  expect(erreurs).toEqual([]);
+});
