@@ -69,7 +69,10 @@
       else if (r.status !== 404) throw new Error("OneDrive " + r.status);
       const premiere = !meta.compte;
       let recu = 0, aEnvoyer = 0;
+      // réglages venus de la société (collaborateur) : c'est le serveur Vigie qui fait foi, pas le OneDrive personnel
+      const communes = window.Comptes && Comptes.clesCommunes ? Comptes.clesCommunes() : [];
       for (const cle of CLES) {
+        if (communes.includes(cle)) continue;
         const d = distant.cles[cle], tl = meta.t[cle] || 0, brut = ls.getItem(cle);
         if (premiere && d && LISTES.has(cle) && brut != null) {
           // premier passage de cet appareil : on additionne les marchés des deux côtés
@@ -89,6 +92,7 @@
       if (aEnvoyer) {
         const cles = { ...distant.cles };
         for (const cle of CLES) {
+          if (communes.includes(cle)) continue;
           const tl = meta.t[cle] || 0;
           if (cles[cle] && cles[cle].t >= tl) continue;
           const v = await versDistant(cle, ls.getItem(cle));

@@ -88,6 +88,7 @@ test("un visiteur demande un compte, l'administrateur le valide dans Réglages, 
   await dem.locator("button:has-text('Valider')").click();
   await expect(encart.locator(".cx-msg.ok")).toContainText("Compte de paul@btp-martin.fr ouvert");
   await expect(encart).toContainText("Aucune demande en attente");
+  expect(await encart.evaluate(e => [...e.childNodes].some(n => n.nodeType === 3))).toBe(false); // pas de texte « null » parasite
   await expect(p2.locator(".onglet[data-vue=reglages] .cx-pastille-dem")).toHaveCount(0);
   await ctx2.close();
 

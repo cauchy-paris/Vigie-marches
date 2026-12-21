@@ -314,16 +314,133 @@ dialog.cx-dlg.cx-large{width:min(900px,calc(100% - 32px))}
           el("button", { type: "button", class: "btn btn-plein", text: "✓ Valider", onclick: e => agir(e.currentTarget, "demande/valider", { id: x.id, societe: selSoc.value, role: selRole.value }, "Compte de " + x.email + " ouvert.") }),
           el("button", { type: "button", class: "btn btn-rouge", text: "Refuser", onclick: e => { if (confirm("Refuser la demande de " + x.nom + " (" + x.email + ") ?")) agir(e.currentTarget, "demande/refuser", { id: x.id }, "Demande de " + x.email + " refusée."); } })));
     });
-    zone.replaceChildren(
+    zone.replaceChildren(...[
       el("h2", { text: "Demandes de compte" + (r.demandes.length ? " (" + r.demandes.length + " en attente)" : "") }),
       el("p", { class: "note-docs", text: "Les personnes qui cliquent « Demander un compte » sur l'écran de connexion apparaissent ici" + (r.mail ? " et vous recevez un mail pour chaque demande" : "") + ". Rien n'est ouvert tant que vous n'avez pas validé ; la personne se connecte ensuite avec le mot de passe qu'elle a choisi." }),
       r.mail ? null : el("p", { class: "cx-msg info", text: "L'envoi de mail n'est pas configuré (BREVO_API_KEY et MAIL_EXPEDITEUR dans Render) : ni vous ni les demandeurs ne recevez de mail, regardez ici de temps en temps." }),
       msg,
-      lignes.length ? el("div", { style: "display:grid;gap:10px;margin-top:8px" }, lignes) : el("p", { class: "cx-petit", text: "Aucune demande en attente." }));
+      lignes.length ? el("div", { style: "display:grid;gap:10px;margin-top:8px" }, lignes) : el("p", { class: "cx-petit", text: "Aucune demande en attente." })].filter(Boolean));
     if (aMontrer) {
       const o = document.querySelector('.onglet[data-vue="reglages"]'); if (o) o.click();
       setTimeout(() => zone.scrollIntoView({ block: "start", behavior: "smooth" }), 100);
     }
+  }
+
+  /* ---------- réglages communs de la société ----------
+     Dossier de réponse (drive), tableau Excel, profil entreprise et alertes mail sont les mêmes pour tous
+     les collaborateurs d'une société : l'administrateur de la société (ou de Vigie) les règle, le serveur
+     les garde, chaque collaborateur les reçoit à l'ouverture de Vigie. Le mot de passe de la boîte des alertes
+     n'est jamais envoyé en clair : il est chiffré par le serveur avec une clé propre à la société. */
+  const CLES_SOC = ["vigie.onedrive.v1", "vigie.tableau.v1", "vigie.profil.v1", "vigie.imap.v1", "vigie.mail.v1"];
+  const META_SOC = "vigie.societe.v1";
+  const lsSetOrig = Storage.prototype.setItem, lsRemoveOrig = Storage.prototype.removeItem;
+  let regSoc = null, minuterieSoc = null, envoiSoc = null;
+  const chefSoc = () => !!(session && session.compte && (session.compte.role === "admin" || session.compte.role === "gerant"));
+  const lireMetaSoc = () => { try { const m = JSON.parse(localStorage.getItem(META_SOC) || "null"); if (m && m.t && m.l) return m; } catch (e) {} return { t: {}, l: {} }; };
+  const sauverMetaSoc = m => { try { lsSetOrig.call(localStorage, META_SOC, JSON.stringify(m)); } catch (e) {} };
+  const posee = (k, v) => { if (v == null) lsRemoveOrig.call(localStorage, k); else lsSetOrig.call(localStorage, k, v); };
+  // une modification locale d'un réglage commun par l'administrateur de la société part au serveur quelques secondes plus tard
+  function surveiller(k) {
+    if (!CLES_SOC.includes(k) || !regSoc || !regSoc.chef || enDemo()) return;
+    clearTimeout(minuterieSoc); minuterieSoc = setTimeout(() => envoyerSociete(false).catch(e => console.log("Réglages société", e.message)), 3000);
+  }
+  Storage.prototype.setItem = function (k, v) { lsSetOrig.call(this, k, v); if (this === localStorage) surveiller(k); };
+  Storage.prototype.removeItem = function (k) { lsRemoveOrig.call(this, k); if (this === localStorage) surveiller(k); };
+  // boîte des alertes : jamais de mot de passe en clair ; chiffré pour la société
+  async function imapVersSociete(brut) {
+    let c; try { c = JSON.parse(brut); } catch (e) { return brut; }
+    const n = { ...c, motdepasse: "" };
+    if (c.motdepasse && c.souvenir) n.motdepasseChiffre = await appel("chiffrer", { texte: c.motdepasse, societe: true }).then(r => r.chiffre);
+    else if (!/^s1\./.test(String(c.motdepasseChiffre || ""))) delete n.motdepasseChiffre; // chiffré pour une seule personne : inutilisable par l'équipe
+    return JSON.stringify(n);
+  }
+  function imapVersLocal(v) {
+    try {
+      const d = JSON.parse(v), l = JSON.parse(localStorage.getItem("vigie.imap.v1") || "null");
+      // même boîte : on garde le mot de passe en clair déjà connu sur cet appareil
+      if (l && l.motdepasse && l.utilisateur === d.utilisateur) { d.motdepasse = l.motdepasse; d.souvenir = true; }
+      return JSON.stringify(d);
+    } catch (e) { return v; }
+  }
+  // envoie au serveur les réglages communs changés sur cet appareil (tous si tout = true)
+  async function envoyerSociete(tout) {
+    if (envoiSoc) await envoiSoc.catch(() => {});
+    envoiSoc = (async () => {
+      const m = lireMetaSoc(), cles = {}, locaux = {};
+      for (const k of CLES_SOC) {
+        const brut = localStorage.getItem(k);
+        if (!tout && brut === (k in m.l ? m.l[k] : (regSoc.reglages[k] ? undefined : null))) continue;
+        if (brut == null && !regSoc.reglages[k]) continue;
+        cles[k] = brut == null ? null : k === "vigie.imap.v1" ? await imapVersSociete(brut) : brut;
+        locaux[k] = brut;
+      }
+      if (!Object.keys(cles).length) return false;
+      const r = await appel("reglages", { cles });
+      for (const k of Object.keys(locaux)) { m.l[k] = locaux[k]; m.t[k] = r.reglages[k] ? r.reglages[k].t : Date.now(); }
+      sauverMetaSoc(m); regSoc = r; majEncartSociete();
+      return true;
+    })();
+    try { return await envoiSoc; } finally { envoiSoc = null; }
+  }
+  // lit les réglages communs ; renvoie true si un réglage de cet appareil a changé
+  async function reglagesSociete() {
+    if (!session || enDemo()) return false;
+    let r; try { r = await appel("reglages"); } catch (e) { return false; }
+    regSoc = r;
+    const m = lireMetaSoc();
+    let change = false;
+    for (const [k, x] of Object.entries(r.reglages)) {
+      if (!CLES_SOC.includes(k)) continue;
+      const brut = localStorage.getItem(k);
+      // plus récent sur le serveur, ou (collaborateur) réglage changé sur cet appareil : on applique celui de la société
+      if ((m.t[k] || 0) < x.t || (!r.chef && brut !== m.l[k])) {
+        const v = k === "vigie.imap.v1" ? imapVersLocal(x.v) : x.v;
+        if (v !== brut) { posee(k, v); change = true; }
+        m.t[k] = x.t; m.l[k] = v;
+      }
+    }
+    sauverMetaSoc(m);
+    // administrateur : ce qui existe ici et pas encore sur le serveur (ou qui a changé) part à l'équipe
+    if (r.chef) await envoyerSociete(false).catch(e => console.log("Réglages société", e.message));
+    majEncartSociete();
+    return change;
+  }
+  // clés que la synchronisation entre appareils (OneDrive personnel) doit laisser : elles viennent de la société
+  const clesCommunes = () => (regSoc && !regSoc.chef ? Object.keys(regSoc.reglages) : []);
+  function resumeReglage(k, v) {
+    let d; try { d = JSON.parse(v); } catch (e) { d = null; }
+    if (!d) return "défini";
+    if (k === "vigie.onedrive.v1") return d.nom ? "dossier « " + d.nom + " »" : "dossier OneDrive";
+    if (k === "vigie.tableau.v1") return d.webUrl ? "00_Suivi des marchés.xlsx" : "défini";
+    if (k === "vigie.profil.v1") return (d.metiers || []).length + " métier(s), " + (d.deps || []).length + " département(s)";
+    if (k === "vigie.imap.v1") return (d.utilisateur || "boîte") + (d.motdepasseChiffre ? ", mot de passe partagé" : ", sans mot de passe (chacun le saisit)");
+    if (k === "vigie.mail.v1") return "alertes déjà importées ou écartées";
+    return "défini";
+  }
+  const LIB_SOC = { "vigie.onedrive.v1": "Dossier de réponse (drive)", "vigie.tableau.v1": "Tableau Excel de suivi", "vigie.profil.v1": "Profil entreprise", "vigie.imap.v1": "Boîte des alertes mail", "vigie.mail.v1": "Tri des alertes mail" };
+  function majEncartSociete() {
+    const zone = document.getElementById("encartSociete");
+    if (!zone) return;
+    if (!regSoc || enDemo()) { zone.hidden = true; return; }
+    zone.hidden = false;
+    const r = regSoc, msg = el("p", { class: "cx-msg", role: "status" });
+    zone.replaceChildren(...[
+      el("h2", { text: "Réglages communs de la société « " + r.societe + " »" }),
+      el("p", { class: "note-docs", text: r.chef
+        ? "Ce que vous réglez ici (dossier de réponse, tableau Excel, profil entreprise, alertes mail) s'applique automatiquement à vos " + Math.max(0, r.collaborateurs - 1) + " collaborateur(s) à l'ouverture de Vigie. Ajoutez vos collaborateurs dans l'engrenage ⚙, « Gérer les comptes ». Chacun se connecte à Microsoft avec son propre compte : il doit avoir accès au dossier partagé."
+        : "Ces réglages sont définis par l'administrateur de votre société et s'appliquent automatiquement sur cet appareil. Connectez-vous à Microsoft (Mon drive) avec votre propre compte pour ouvrir le dossier partagé." }),
+      el("table", { class: "cx-table" }, el("tbody", {}, CLES_SOC.map(k => {
+        const x = r.reglages[k];
+        return el("tr", {}, el("td", { text: LIB_SOC[k] }), el("td", { text: x ? resumeReglage(k, x.v) : "pas encore réglé" }),
+          el("td", { class: "cx-petit", text: x ? (x.nom || x.par) + ", " + dateCourte(x.t) : "" }));
+      }))),
+      r.chef ? el("div", { style: "display:flex;gap:8px;flex-wrap:wrap;margin-top:8px" },
+        el("button", { type: "button", class: "btn", onclick: async e => {
+          e.currentTarget.disabled = true;
+          try { await envoyerSociete(true); } catch (err) { msg.className = "cx-msg err"; msg.textContent = err.message; return; }
+          const m2 = document.querySelector("#encartSociete [role=status]"); if (m2) { m2.className = "cx-msg ok"; m2.textContent = "Réglages envoyés à l'équipe."; }
+        } }, "Envoyer mes réglages actuels à l'équipe")) : null,
+      msg].filter(Boolean));
   }
 
   function ecranReinitialisation(suite, jeton) {
@@ -629,7 +746,17 @@ dialog.cx-dlg.cx-large{width:min(900px,calc(100% - 32px))}
     poserBouton(); majBandeauDemo();
     if (enDemo() && session.compte.demo && session.compte.demo.fin) setTimeout(sessionPerdue, Math.min(2e9, Math.max(1000, session.compte.demo.fin - Date.now())));
     // démo : pas de copie dans le OneDrive (synchronisation entre appareils)
-    if (!suiteLancee) { suiteLancee = true; suite(); if (window.Synchro && !enDemo()) window.Synchro.demarrer(session.compte.email); }
+    if (!suiteLancee) {
+      suiteLancee = true;
+      // réglages communs de la société avant le démarrage de l'appli (5 s au plus : le serveur peut dormir)
+      if (!enDemo()) {
+        let lance = false;
+        const p = reglagesSociete().then(change => { if (lance && change && typeof toast === "function") { toast("Réglages de votre société mis à jour…"); setTimeout(() => location.reload(), 800); } }).catch(() => {});
+        await Promise.race([p, new Promise(r => setTimeout(r, 5000))]);
+        lance = true;
+      }
+      suite(); if (window.Synchro && !enDemo()) window.Synchro.demarrer(session.compte.email);
+    }
     if (session.compte.provisoire) changerMotDePasse(true);
     chargerDemandes(voirDemandes); voirDemandes = false;
   }
@@ -660,10 +787,10 @@ dialog.cx-dlg.cx-large{width:min(900px,calc(100% - 32px))}
     // en arrière-plan : vérifie le compte et renouvelle le jeton des liens
     const rafraichir = () => appel("moi").then(r => { session.lien = r.lien; session.compte = r.compte; garder(session); majBouton(); chargerDemandes(); })
       .catch(e => { if (e.statut === 401) sessionPerdue(); });
-    rafraichir(); setInterval(rafraichir, 6 * 3600e3);
+    rafraichir(); setInterval(() => { rafraichir(); reglagesSociete(); }, 6 * 3600e3);
   }
   window.addEventListener("hashchange", () => { if (/[#&]reinit=/.test(location.hash)) location.reload(); });
   // « Repartir de zéro sur cet appareil » : tout ce compte Vigie redevient vierge ici (son fichier OneDrive de synchronisation reste)
   async function repartirDeZero() { await ranger("efface:" + Date.now()); location.reload(); }
-  window.Comptes = { demarrer, deconnecter, repartirDeZero, demoDossier, enDemo, session: () => session, chiffrer: texte => appel("chiffrer", { texte }).then(r => r.chiffre) };
+  window.Comptes = { clesCommunes, envoyerReglagesSociete: () => envoyerSociete(true), demarrer, deconnecter, repartirDeZero, demoDossier, enDemo, session: () => session, chiffrer: texte => appel("chiffrer", { texte }).then(r => r.chiffre) };
 })();

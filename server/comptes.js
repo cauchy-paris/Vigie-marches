@@ -32,6 +32,9 @@ const societes = new Map();
 // { id, e: mail, n: nom, soc: nom de la société, tel, msg, h: mot de passe choisi (haché), c: date ISO }
 const demandes = new Map();
 const MAX_DEMANDES = 200;
+// réglages communs aux collaborateurs d'une société (gardés sur le serveur, appliqués à chacun)
+const CLES_SOCIETE = ["vigie.onedrive.v1", "vigie.tableau.v1", "vigie.profil.v1", "vigie.imap.v1", "vigie.mail.v1"];
+const MAX_REGLAGES = 60000;
 const inscriptionOuverte = () => !/^(non|0|false|off)$/i.test(String(process.env.VIGIE_INSCRIPTION || "").trim());
 const ROLES = new Set(["admin", "gerant", "utilisateur"]);
 let stock = null;
@@ -40,7 +43,7 @@ const aujourdhui = () => new Date().toISOString().slice(0, 10);
 // remet en ordre ce qui est lu : rôles connus, chaque compte rattaché à une société existante
 // (les comptes d'avant les sociétés vont tous dans une « Société principale » à renommer)
 function preparer({ societes: ls, comptes: lc }) {
-  const socs = ls.map(x => ({ id: String(x.id), nom: String(x.nom), places: x.places == null ? null : Number(x.places), actif: x.actif !== false, c: x.c || aujourdhui() }));
+  const socs = ls.map(x => ({ id: String(x.id), nom: String(x.nom), places: x.places == null ? null : Number(x.places), actif: x.actif !== false, c: x.c || aujourdhui(), ...(x.reg && typeof x.reg === "object" ? { reg: x.reg } : {}) }));
   const ids = new Set(socs.map(x => x.id));
   let principale = null;
   const cpts = lc.map(c0 => {
@@ -125,16 +128,19 @@ function compteDe(req, u) {
 }
 // chiffrement des secrets d'un utilisateur (mot de passe de messagerie) : AES-256-GCM, clé propre à chaque compte
 const cleDe = email => crypto.createHmac("sha256", SECRET).update("secret-utilisateur:" + email).digest();
-function chiffrer(texte, email) {
-  const iv = crypto.randomBytes(12), c = crypto.createCipheriv("aes-256-gcm", cleDe(email), iv);
+// secret partagé par les collaborateurs d'une société (mot de passe de la boîte des alertes, réglage commun) : préfixe s1
+const cleSociete = id => crypto.createHmac("sha256", SECRET).update("secret-societe:" + id).digest();
+function chiffrer(texte, email, societe) {
+  const iv = crypto.randomBytes(12), c = crypto.createCipheriv("aes-256-gcm", societe ? cleSociete(societe) : cleDe(email), iv);
   const ct = Buffer.concat([c.update(String(texte), "utf8"), c.final()]);
-  return "v1." + b64(iv) + "." + b64(c.getAuthTag()) + "." + b64(ct);
+  return (societe ? "s1." : "v1.") + b64(iv) + "." + b64(c.getAuthTag()) + "." + b64(ct);
 }
-function dechiffrer(chiffre, email) {
+// compte : { e, s } (req.compte) ; v1 = clé du compte, s1 = clé de sa société
+function dechiffrer(chiffre, compte) {
   const [v, iv, tag, ct] = String(chiffre || "").split(".");
-  if (v !== "v1" || !iv || !tag || !ct) return null;
+  if (!(v === "v1" || (v === "s1" && compte.s)) || !iv || !tag || !ct) return null;
   try {
-    const d = crypto.createDecipheriv("aes-256-gcm", cleDe(email), Buffer.from(iv, "base64url"));
+    const d = crypto.createDecipheriv("aes-256-gcm", v === "s1" ? cleSociete(compte.s) : cleDe(compte.e), Buffer.from(iv, "base64url"));
     d.setAuthTag(Buffer.from(tag, "base64url"));
     return Buffer.concat([d.update(Buffer.from(ct, "base64url")), d.final()]).toString("utf8");
   } catch (e) { return null; }
@@ -164,6 +170,7 @@ async function retirerCompte(c) { await base(() => stock.supprimerCompte(c.e)); 
 async function enregistrerSociete(x) { await base(() => stock.ecrireSociete(x)); societes.set(x.id, x); apresChangement(); }
 async function enregistrerDemande(x) { await base(() => stock.ecrireDemande(x)); demandes.set(x.id, x); apresChangement(); }
 async function retirerDemande(x) { await base(() => stock.supprimerDemande(x.id)); demandes.delete(x.id); apresChangement(); }
+async function enregistrerReglages(x, reg) { await base(() => stock.ecrireReglages(x.id, reg)); societes.set(x.id, { ...x, reg }); apresChangement(); }
 async function retirerSociete(x) { await base(() => stock.supprimerSociete(x.id)); societes.delete(x.id); apresChangement(); }
 
 let minuterieDeploiement = null;
@@ -258,9 +265,9 @@ async function routeCompte(req, res, u, outils) {
 async function routes(req, res, u, { json, lireCorps, ip }) {
   const chemin = u.pathname.slice("/compte/".length);
   if (chemin === "etat") return json(res, 200, { inscription: inscriptionOuverte() && comptes.size > 0, demo: demoOuverte() && comptes.size > 0, installe: comptes.size > 0, installable: !!process.env.VIGIE_CODE_INSTALLATION, oubli: mailConfigure(), sauvegardeAuto: sauvegardeAutomatique(), base: enBase() });
-  if (req.method !== "POST" && !["moi", "liste", "sauvegarde", "copies", "demandes"].includes(chemin)) return json(res, 405, { message: "POST attendu" });
+  if (req.method !== "POST" && !["moi", "liste", "sauvegarde", "copies", "demandes", "reglages"].includes(chemin)) return json(res, 405, { message: "POST attendu" });
   let c = {};
-  if (req.method === "POST") { try { c = JSON.parse(await lireCorps(req, 4000) || "{}"); } catch (e) { return json(res, 400, { message: "Demande illisible." }); } }
+  if (req.method === "POST") { try { c = JSON.parse(await lireCorps(req, chemin === "reglages" ? MAX_REGLAGES + 4000 : 4000) || "{}"); } catch (e) { return json(res, 400, { message: "Demande illisible." }); } }
   const email = String(c.email || "").trim().toLowerCase();
 
   if (chemin === "installation") {
@@ -359,7 +366,9 @@ async function routes(req, res, u, { json, lireCorps, ip }) {
   if (chemin === "chiffrer") {
     const texte = String(c.texte || "");
     if (!texte || texte.length > 300) return json(res, 400, { message: "Texte à chiffrer invalide." });
-    return json(res, 200, { chiffre: chiffrer(texte, moi.e) });
+    // societe: true : chiffré pour toute la société (réglage commun), seulement par un administrateur
+    if (c.societe && (moi.demo || (moi.r !== "admin" && moi.r !== "gerant"))) return json(res, 403, { message: "Réservé à l'administrateur de la société." });
+    return json(res, 200, { chiffre: chiffrer(texte, moi.e, c.societe ? moi.s : null) });
   }
 
   if (moi.demo && chemin !== "moi" && chemin !== "chiffrer") return json(res, 403, { message: "Indisponible dans la démo." });
@@ -372,6 +381,32 @@ async function routes(req, res, u, { json, lireCorps, ip }) {
     const n = { ...moi, h: hacher(nouveau), v: moi.v + 1 }; delete n.t;
     await enregistrerCompte(n);
     return json(res, 200, { ...sessionDe(n), sauvegarde: pourQui(await sauvegarder(), n) });
+  }
+
+  // ----- réglages communs de la société : lus par tous ses collaborateurs, changés par son administrateur -----
+  if (chemin === "reglages") {
+    const soc = societes.get(moi.s);
+    if (!soc) return json(res, 404, { message: "Société introuvable." });
+    const chefSoc = moi.r === "admin" || moi.r === "gerant";
+    const reg = soc.reg || {};
+    const vue = () => ({ reglages: Object.fromEntries(Object.entries(soc.reg || {}).map(([k, x]) => [k, { ...x, nom: nomDe(x.par) }])), chef: chefSoc, societe: soc.nom, collaborateurs: membres(soc.id).length });
+    if (req.method !== "POST") return json(res, 200, vue());
+    if (!chefSoc) return json(res, 403, { message: "Seul l'administrateur de la société change les réglages communs." });
+    const cles = c.cles && typeof c.cles === "object" ? c.cles : {};
+    const n = { ...reg };
+    for (const [k, v] of Object.entries(cles)) {
+      if (!CLES_SOCIETE.includes(k)) return json(res, 400, { message: "Réglage inconnu : " + k });
+      if (v === null) { delete n[k]; continue; }
+      if (typeof v !== "string") return json(res, 400, { message: "Réglage illisible : " + k });
+      if (k === "vigie.imap.v1" && /"motdepasse"\s*:\s*"[^"]/.test(v)) return json(res, 400, { message: "Le mot de passe de messagerie ne doit pas être envoyé en clair." });
+      n[k] = { v, t: Date.now(), par: moi.e };
+    }
+    if (JSON.stringify(n).length > MAX_REGLAGES) return json(res, 413, { message: "Réglages trop volumineux." });
+    await enregistrerReglages(soc, n);
+    console.log(new Date().toISOString(), "Comptes : réglages communs de", soc.nom, "(" + Object.keys(cles).join(", ") + ") par", moi.e);
+    const sv = await sauvegarder();
+    soc.reg = n;
+    return json(res, 200, { ...vue(), sauvegarde: pourQui(sv, moi) });
   }
 
   // ----- administration : administrateur Vigie (toutes les sociétés) ou administrateur de sa société -----
@@ -519,4 +554,4 @@ const membresSociete = id => membres(id).map(c => ({ email: c.e, nom: c.n, role:
 const baseDeDonnees = () => (enBase() ? stock.pool : null);
 const nomDe = email => { const c = comptes.get(email); return c ? c.n : email; };
 
-module.exports = { routeCompte, compteDe, dechiffrer, comptesPrets, pret, preparer, membresSociete, baseDeDonnees, nomDe };
+module.exports = { routeCompte, compteDe, chiffrer, dechiffrer, comptesPrets, pret, preparer, membresSociete, baseDeDonnees, nomDe };
