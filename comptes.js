@@ -282,7 +282,14 @@ dialog.cx-dlg.cx-large{width:min(900px,calc(100% - 32px))}
     const zone = document.getElementById("encartDemandes");
     if (!zone || !session || !session.compte || session.compte.role !== "admin") return;
     let r;
-    try { r = await appel("demandes"); } catch (e) { return; }
+    try { r = await appel("demandes"); }
+    catch (e) {
+      // on le dit au lieu de cacher la rubrique (serveur endormi, session expirée…)
+      zone.hidden = false;
+      zone.replaceChildren(el("h2", { text: "Demandes de compte" }), el("p", { class: "cx-msg err", text: "Liste des demandes illisible pour le moment : " + (e.message === "Failed to fetch" ? "serveur injoignable" : e.message) + ". Réessayez dans une minute (onglet Réglages)." }));
+      if (aMontrer) { const o = document.querySelector('.onglet[data-vue="reglages"]'); if (o) o.click(); }
+      return;
+    }
     zone.hidden = false;
     pastilleReglages(r.demandes.length);
     const msg = msgDemandes;
@@ -656,6 +663,7 @@ dialog.cx-dlg.cx-large{width:min(900px,calc(100% - 32px))}
       enDemo() ? el("div", { class: "cx-note", text: "Espace de démonstration : " + lireDemo().dossiers.length + " dossier(s) sur " + MAX_DEMO + ", aucune synchronisation, tout est effacé en quittant." }) : null,
       enDemo() ? null : item("🔑  Changer mon mot de passe", () => changerMotDePasse(false)),
       c.role === "admin" || c.role === "gerant" ? item("👥  Gérer les comptes", gererComptes) : null,
+      c.role === "admin" ? item("📨  Demandes de compte", () => chargerDemandes(true)) : null,
       enDemo() ? item("↩  Quitter la démo (tout effacer)", quitterDemo, "rouge") : item("↩  Se déconnecter", deconnecter, "rouge"));
     document.body.appendChild(m);
     setTimeout(() => document.addEventListener("click", function f(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("click", f); } }), 0);
