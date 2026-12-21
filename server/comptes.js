@@ -316,7 +316,9 @@ async function routes(req, res, u, { json, lireCorps, ip }) {
     if (String(c.motdepasse || "").length < MIN_MDP) return json(res, 400, { message: "Le mot de passe doit faire au moins " + MIN_MDP + " caractères." });
     echec("demande:" + ip);
     if (comptes.has(email)) return json(res, 409, { message: "Un compte existe déjà pour cette adresse : connectez-vous (ou « Mot de passe oublié »)." });
-    if ([...demandes.values()].some(x => x.e === email)) return json(res, 409, { message: "Une demande est déjà en attente pour cette adresse : vous recevrez un mail dès qu'elle sera validée." });
+    // une demande déjà en attente pour cette adresse est remplacée par la nouvelle (informations ou mot de passe corrigés)
+    const ancienne = [...demandes.values()].find(x => x.e === email);
+    if (ancienne) await retirerDemande(ancienne);
     if (demandes.size >= MAX_DEMANDES) return json(res, 503, { message: "Trop de demandes en attente : réessayez plus tard." });
     const x = { id: "dem_" + crypto.randomBytes(6).toString("hex"), e: email, n: nom, soc, tel: String(c.telephone || "").trim().slice(0, 30), msg: String(c.message || "").trim().slice(0, 600), h: hacher(c.motdepasse), c: new Date().toISOString() };
     await enregistrerDemande(x);

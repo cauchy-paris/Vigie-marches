@@ -49,7 +49,9 @@ for (const mode of ["variable", "base"]) test("demandes de compte (" + mode + ")
     assert.match(m.htmlContent, /#demandes/);
     assert.match(m.htmlContent, /Bonjour &lt;b&gt;/, "texte échappé");
     assert.equal((await s.appel("/compte/connexion", { corps: { email: "paul@btp-martin.fr", motdepasse: "motdepasse-paul" } })).statut, 401);
-    assert.equal((await s.appel("/compte/demande", { corps: { nom: "Paul", societe: "BTP", email: "paul@btp-martin.fr", motdepasse: "motdepasse-solide" } })).statut, 409, "demande déjà en attente");
+    // refaire la demande remplace la précédente (une seule par adresse)
+    assert.equal((await s.appel("/compte/demande", { corps: { nom: "Paul M.", societe: "BTP", email: "paul@btp-martin.fr", motdepasse: "motdepasse-autre" } })).statut, 200);
+    assert.equal((await s.appel("/compte/demande", { corps: { nom: "Paul Martin", societe: "BTP Martin", email: "paul@btp-martin.fr", telephone: "06 00 00 00 00", message: "Bonjour <b>", motdepasse: "motdepasse-paul" } })).statut, 200);
     // champ piège rempli : rien n'est enregistré
     assert.equal((await s.appel("/compte/demande", { corps: { nom: "Robot", societe: "R", email: "robot@spam.fr", motdepasse: "motdepasse-solide", site: "http://spam" } })).statut, 200);
     assert.equal((await s.appel("/compte/demande", { corps: { nom: "Julie", societe: "Cauchy", email: "julie@exemple.fr", motdepasse: "motdepasse-julie" } })).statut, 200);
